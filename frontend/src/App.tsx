@@ -7,6 +7,7 @@ import { Loading } from "./components/States";
 import { AskPage } from "./pages/AskPage";
 import { DocumentDetailPage } from "./pages/DocumentDetailPage";
 import { DocumentsPage } from "./pages/DocumentsPage";
+import { EvaluationPage } from "./pages/EvaluationPage";
 import { FeedbackPage } from "./pages/FeedbackPage";
 import { JobsPage } from "./pages/JobsPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -56,6 +57,14 @@ export default function App() {
           element={
             <RequireRole roles={["admin"]}>
               <FeedbackPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="evaluation"
+          element={
+            <RequireRole roles={["admin"]}>
+              <EvaluationPage />
             </RequireRole>
           }
         />

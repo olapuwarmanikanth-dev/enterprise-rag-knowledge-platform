@@ -45,9 +45,9 @@ erDiagram
 | retrieval_results | id, message_id, chunk_id, rank, vector_score, keyword_score, fused_score, rerank_score | passages shown next to the answer |
 | feedback | id, message_id, user_id, rating (up/down), kind (feedback/report), comment, status (open/reviewed), reviewed_by | |
 | evaluation_sets | id, workspace_id, name, version, source_file_sha256, created_at | loaded from a versioned JSON file |
-| evaluation_cases | id, set_id, case_key, question, answerable, expected_evidence JSONB, answer_points JSONB | evidence = list of {document_title, page, must_contain} |
+| evaluation_cases | id, set_id, case_key, question, answerable, expected_evidence JSONB, answer_points JSONB, must_not_contain JSONB | evidence = list of {document_title, page, must_contain} |
 | evaluation_runs | id, set_id, index_config_id, answer_provider, answer_model, rerank_provider, top_k, git_sha, status, metrics JSONB, started_at, finished_at | |
-| evaluation_results | id, run_id, case_id, retrieved JSONB, answer_status, answer_text, citations JSONB, recall_at_k, precision_at_k, citation_valid, answer_point_hits, latency_ms, tokens, human_faithfulness (nullable), reviewed_by | human score filled from the review page |
+| evaluation_results | id, run_id, case_id, retrieved JSONB, answer_status, answer_text, citations JSONB, recall_at_k, precision_at_k, citations_valid, citations_total, answer_point_hits, answer_points_total, forbidden_hits JSONB, latency_ms, tokens, human_faithfulness (nullable), reviewed_by | human score filled from the review page |
 | usage_records | id, workspace_id, kind (embed/answer/rerank), provider, model, input_tokens, output_tokens, cost_usd (nullable), created_at | cost only when a price is configured |
 | audit_events | id, workspace_id, actor_id, action, entity_type, entity_id, details JSONB, created_at | append-only |
 

@@ -328,3 +328,72 @@ describe("documents and roles", () => {
     await waitFor(() => expect(screen.getByText("No paid provider calls")).toBeInTheDocument());
   });
 });
+
+describe("evaluation", () => {
+  const cfg = {
+    id: 1, name: "default-800-120", chunk_size_chars: 800, chunk_overlap_chars: 120, chunker_version: "1",
+    embedding_provider: "hash", embedding_model: "hash-v1", embedding_dim: 512, created_at: "2026-12-14T10:00:00Z",
+    active: true, indexed_documents: 8,
+  };
+  const metrics = {
+    cases: 2, recall_at_k: 1, precision_at_k: 0.2, mrr: 0.75, correct_abstention_rate: 1, false_abstention_rate: 0,
+    citation_validity: 1, answer_point_coverage: 0.5, injection_violations: 0, errors: 0, latency_ms_p50: 30,
+    latency_ms_p95: 40, input_tokens: 0, output_tokens: 0, faithfulness_reviewed: 0,
+    faithfulness: { supported: 0, partial: 0, unsupported: 0 }, by_category: {},
+  };
+  const runRow = {
+    id: 7, set_id: 2, index_config_id: 1, top_k: 5, rerank_provider: "none", answer_provider: "extractive",
+    answer_model: "extractive-v1", min_retrieval_score: 0.12, git_sha: "abcdef1234567", status: "succeeded", error: null,
+    metrics, created_by: 1, started_at: "2026-12-14T10:00:00Z", finished_at: "2026-12-14T10:01:00Z",
+  };
+  const result = (id: number, key: string, hits: number) => ({
+    id, case_id: id, case_key: key, category: "single_fact", question: `Question ${key}?`, answerable: true,
+    answer_status: "answered", answer_reason: null, answer_text: `Answer ${key}. [1]`, recall_at_k: 1, precision_at_k: 0.2,
+    reciprocal_rank: 1, citations_valid: 1, citations_total: 1, answer_point_hits: hits, answer_points_total: 2,
+    forbidden_hits: [], latency_ms: 30, human_faithfulness: null,
+  });
+  const routes = {
+    "GET /api/v1/index-configs": { items: [cfg], total: 1 },
+    "GET /api/v1/evaluation-sets": {
+      items: [{ id: 2, name: "quillmoor", version: "1", source_sha256: "b".repeat(64), cases: 2, categories: { single_fact: 2 }, created_at: "2026-12-14T10:00:00Z" }],
+      total: 1,
+    },
+    "GET /api/v1/evaluations/runs": { items: [runRow], total: 1 },
+    "GET /api/v1/evaluations/runs/7": { ...runRow, results: [result(1, "ok-case", 2), result(2, "weak-case", 1)] },
+    "POST /api/v1/evaluations/run": { ...runRow, id: 8, status: "queued", metrics: null },
+    "PATCH /api/v1/evaluations/results/2": runRow,
+  };
+
+  it("admins start a run, read its metrics, filter failures and review faithfulness", async () => {
+    const calls = renderAt("/evaluation?run=7", "admin", routes);
+    expect(await screen.findByRole("heading", { name: /Run #7/ })).toBeInTheDocument();
+    expect(screen.getAllByText("0.750").length).toBe(2); // MRR in the runs table and the tile
+    expect(screen.getByText("50.0%")).toBeInTheDocument(); // answer-point coverage
+    expect(screen.getByText(/commit abcdef1234/)).toBeInTheDocument();
+    expect(screen.getByText("ok-case")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByLabelText(/Only cases that did not fully pass/));
+    expect(screen.queryByText("ok-case")).toBeNull();
+    expect(screen.getByText("weak-case")).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText("Faithfulness for weak-case"), "partial");
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ human_faithfulness: "partial" }),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Run evaluation" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "POST" && c.url === "/api/v1/evaluations/run")?.body).toEqual({
+        set_id: 2,
+        index_config_id: 1,
+        top_k: 5,
+      }),
+    );
+  });
+
+  it("is hidden from editors", async () => {
+    renderAt("/evaluation", "editor", { "GET /api/v1/conversations": { items: [], total: 0 } });
+    expect(await screen.findByRole("heading", { name: "Ask the knowledge base" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Evaluation" })).toBeNull();
+  });
+});

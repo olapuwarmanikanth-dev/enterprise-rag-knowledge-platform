@@ -24,3 +24,8 @@ def get_db() -> Iterator[Session]:
         yield session
     finally:
         session.close()
+
+
+def get_maker() -> sessionmaker[Session]:
+    """FastAPI dependency for work that outlives the request (background evaluation runs)."""
+    return get_sessionmaker()

@@ -69,7 +69,7 @@ def test_every_supported_type_is_indexed(api: Api) -> None:
         latest = doc["latest"]
         assert latest["status"] == "ready", (name, latest["failure_reason"])
         assert latest["scan_status"] == "skipped"
-        assert latest["parser_version"] == "1.0"
+        assert latest["parser_version"] == "1.1"
         assert doc["current_version_id"] == latest["id"]
         assert count_chunks(api, document_id=doc["id"], active=True) > 0
 

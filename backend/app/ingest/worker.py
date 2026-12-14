@@ -94,11 +94,29 @@ def drain(maker: sessionmaker[Session], limit: int = 10_000) -> int:
     return n
 
 
+RETENTION_INTERVAL_S = 3600.0
+
+
+def _purge(maker: sessionmaker[Session]) -> None:
+    """Apply conversation retention (hourly, from the worker; also ``python -m app.cli purge``)."""
+    from app.services.retention import purge_conversations
+
+    with maker() as db:
+        deleted = purge_conversations(db)
+        db.commit()
+    if deleted:
+        logger.info("retention purge", extra={"deleted": sum(deleted.values())})
+
+
 def run_worker(maker: sessionmaker[Session], stop: object | None = None) -> None:
     s = get_settings()
     logger.info("ingestion worker started")
+    next_purge = 0.0
     while stop is None or not getattr(stop, "is_set", lambda: False)():
         try:
+            if time.monotonic() >= next_purge:
+                _purge(maker)
+                next_purge = time.monotonic() + RETENTION_INTERVAL_S
             if not run_once(maker):
                 time.sleep(s.worker_poll_seconds)
         except Exception:

@@ -24,14 +24,17 @@ Base path `/api/v1`. JSON. Bearer JWT. The active workspace is part of the token
 | POST | /feedback | reader | `{message_id, rating, kind, comment}` (kind `report` flags an answer) |
 | GET | /feedback?status=&kind= | admin | review queue |
 | PATCH | /feedback/{id} | admin | `{status, review_note}` |
-| GET/POST | /index-configs | admin | experiment configurations |
-| GET | /evaluation-sets | admin | loaded sets |
-| POST | /evaluations/run | admin | `{set_id, index_config_id, top_k, rerank, answer_provider}` → 202 run id |
-| GET | /evaluations/runs, /evaluations/runs/{id} | admin | metrics + per-case results |
-| PATCH | /evaluations/results/{id} | admin | human faithfulness score |
+| GET | /index-configs | admin | configurations with `active` flag and `indexed_documents` |
+| POST | /index-configs | admin | `{chunk_size_chars, chunk_overlap_chars}` → 202 `{config, created, jobs_queued}`; reuses an identical config; queues indexing jobs for documents not yet indexed with it; 422 if overlap ≥ size. Chat keeps using the active config |
+| GET | /evaluation-sets, /evaluation-sets/{id}/cases | admin | loaded sets with per-category counts; the cases |
+| POST | /evaluations/run | admin | `{set_id, index_config_id?, top_k, rerank_provider, answer_provider, min_retrieval_score?}` → 202 run (`queued`), executed in the background; 409 if the config has no indexed documents |
+| GET | /evaluations/runs, /evaluations/runs/{id} | admin | metrics (+ git SHA) and per-case results |
+| PATCH | /evaluations/results/{id} | admin | `{human_faithfulness: supported\|partial\|unsupported\|null}`; run metrics recomputed; audited |
 | GET | /audit | admin | audit events |
 | GET | /usage?days= | admin | tokens and cost by day/kind/provider/model, today's use vs daily budget |
 
 `status` values for chat: `answered`, `insufficient_evidence` (with `reason`: `no_passages`, `low_retrieval_score`, `model_abstained`, `no_supported_claims`), `refused` (reason `daily_token_budget`), `error` (reason `no_active_index`, `embedding_unavailable`, `answer_provider_unavailable`). Question too long/empty → 422; over `CHAT_PER_MINUTE` → 429.
+
+Every id in a path is resolved inside the caller's workspace; ids from another workspace return 404 (`tests/test_security.py`).
 
 OpenAPI at `/docs` and `/openapi.json`.

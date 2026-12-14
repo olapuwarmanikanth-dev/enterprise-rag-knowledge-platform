@@ -13,7 +13,7 @@ import unicodedata
 import zipfile
 from dataclasses import dataclass, field
 
-PARSER_VERSION = "1.0"
+PARSER_VERSION = "1.1"  # 1.1: PDF soft line wraps are joined (reflow_wrapped_lines)
 CSV_ROWS_PER_PAGE = 50
 SCANNED_MIN_CHARS = 20  # a page with fewer extractable characters counts as image-only
 
@@ -97,6 +97,16 @@ _SPACES = re.compile(r"[ \t ]+")
 _MANY_NEWLINES = re.compile(r"\n{3,}")
 
 
+_SOFT_WRAP = re.compile(r"(?<![.!?:;])\n(?=[a-z0-9(])")
+
+
+def reflow_wrapped_lines(text: str) -> str:
+    """Join PDF lines that were wrapped for layout: a line break is removed when the line does
+    not end a sentence and the next line starts with a lower-case letter, digit or "(".
+    Headings (followed by a capitalised line) and paragraph breaks stay."""
+    return _SOFT_WRAP.sub(" ", text)
+
+
 def normalise(text: str) -> str:
     text = unicodedata.normalize("NFC", text).replace("\r\n", "\n").replace("\r", "\n")
     text = _SPACES.sub(" ", text)
@@ -157,7 +167,7 @@ def parse_pdf(data: bytes, limits: Limits) -> ParsedDocument:
         )
     pages = []
     for i, t in enumerate(raw, start=1):
-        text = normalise(t)
+        text = reflow_wrapped_lines(normalise(t))
         first_line = text.split("\n", 1)[0] if text else ""
         heading = first_line if 0 < len(first_line) <= 80 else None
         pages.append(

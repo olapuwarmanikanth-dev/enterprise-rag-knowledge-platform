@@ -161,6 +161,9 @@ def seed_all(demo_password: str | None = None) -> None:
     with maker() as db:
         workspaces = seed_base(db, _password(demo_password))
         queued = seed_documents(db, workspaces)
+        from app.evaluation import SETS_DIR, load_set
+
+        load_set(db, workspaces["quillmoor"].id, SETS_DIR / "quillmoor-v1.json")
         db.commit()
     processed = drain(maker)  # index now, so the demo works without a running worker
     logger.info("seed complete")

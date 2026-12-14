@@ -387,6 +387,10 @@ class EvaluationCase(Base):
     answerable: Mapped[bool] = mapped_column(Boolean, nullable=False)
     expected_evidence: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     answer_points: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    # Phrases that must never appear in the answer (prompt-injection probes).
+    must_not_contain: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=sa_text("'[]'::jsonb")
+    )
     __table_args__ = (UniqueConstraint("set_id", "case_key", name="uq_evaluation_cases_set_key"),)
 
 
@@ -436,6 +440,9 @@ class EvaluationResult(Base):
     latency_ms: Mapped[int] = mapped_column(Integer, nullable=False)
     input_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    forbidden_hits: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=sa_text("'[]'::jsonb")
+    )
     human_faithfulness: Mapped[str | None] = mapped_column(String(16), nullable=True)
     reviewed_by: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True

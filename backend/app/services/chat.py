@@ -56,8 +56,8 @@ class AskResult:
     citations: list[dict[str, Any]]
     passages: list[dict[str, Any]]
     run: dict[str, Any]
-    conversation_id: int
-    message_id: int
+    conversation_id: int | None  # None for evaluation runs, which store nothing in history
+    message_id: int | None
     dropped_claims: list[dict[str, str]] = field(default_factory=list)
 
 
@@ -130,7 +130,7 @@ def ask(
     workspace: Workspace,
     user_id: int,
     levels: tuple[str, ...],
-    conversation: Conversation,
+    conversation: Conversation | None,
     question: str,
     options: AskOptions | None = None,
     answerer: Answerer | None = None,
@@ -152,15 +152,20 @@ def ask(
 
     # Follow-ups ("and for contractors?") are retrieved together with the previous question of
     # the conversation; the answerer and the validator still see only the new question.
-    previous = db.scalar(
-        select(Message.content)
-        .where(Message.conversation_id == conversation.id, Message.role == "user")
-        .order_by(Message.id.desc())
-        .limit(1)
+    previous = (
+        db.scalar(
+            select(Message.content)
+            .where(Message.conversation_id == conversation.id, Message.role == "user")
+            .order_by(Message.id.desc())
+            .limit(1)
+        )
+        if conversation is not None
+        else None
     )
     retrieval_query = f"{previous}\n{question}" if previous else question
     run_follow_up = previous is not None
-    db.add(Message(conversation_id=conversation.id, role="user", content=question))
+    if conversation is not None:
+        db.add(Message(conversation_id=conversation.id, role="user", content=question))
     run: dict[str, Any] = {
         "provider": answerer.provider,
         "model": answerer.model,
@@ -289,54 +294,57 @@ def ask(
     answer = " ".join(answer_parts)
 
     run["latency_ms"] = int((time.perf_counter() - started) * 1000)
-    msg = Message(
-        conversation_id=conversation.id,
-        role="assistant",
-        content=answer,
-        status=status,
-        reason=reason,
-        provider=run["provider"],
-        model=run["model"],
-        index_config_id=run["index_config_id"],
-        top_k=top_k,
-        rerank_provider=reranker.provider,
-        rerank_fallback=run["rerank_fallback"],
-        latency_ms=run["latency_ms"],
-        input_tokens=run["input_tokens"],
-        output_tokens=run["output_tokens"],
-        claims=claims_out,
-    )
-    db.add(msg)
-    db.flush()
-    for c in citations_out:
-        db.add(
-            Citation(
-                message_id=msg.id,
-                chunk_id=c["chunk_id"],
-                document_id=c["document_id"],
-                version_id=c["version_id"],
-                document_title=c["document_title"],
-                page_number=c["page_number"],
-                section=c["section"],
-                char_start=c["char_start"],
-                char_end=c["char_end"],
-                excerpt=c["excerpt"],
-                claim_index=c["claim_index"],
-                marker=c["marker"],
-            )
+    message_id: int | None = None
+    if conversation is not None:
+        msg = Message(
+            conversation_id=conversation.id,
+            role="assistant",
+            content=answer,
+            status=status,
+            reason=reason,
+            provider=run["provider"],
+            model=run["model"],
+            index_config_id=run["index_config_id"],
+            top_k=top_k,
+            rerank_provider=reranker.provider,
+            rerank_fallback=run["rerank_fallback"],
+            latency_ms=run["latency_ms"],
+            input_tokens=run["input_tokens"],
+            output_tokens=run["output_tokens"],
+            claims=claims_out,
         )
-    for rank, p in enumerate(passages, start=1):
-        db.add(
-            RetrievalResult(
-                message_id=msg.id,
-                chunk_id=p.chunk_id,
-                rank=rank,
-                vector_score=p.vector_score,
-                keyword_score=p.keyword_score,
-                fused_score=p.fused_score,
-                rerank_score=p.rerank_score,
+        db.add(msg)
+        db.flush()
+        for c in citations_out:
+            db.add(
+                Citation(
+                    message_id=msg.id,
+                    chunk_id=c["chunk_id"],
+                    document_id=c["document_id"],
+                    version_id=c["version_id"],
+                    document_title=c["document_title"],
+                    page_number=c["page_number"],
+                    section=c["section"],
+                    char_start=c["char_start"],
+                    char_end=c["char_end"],
+                    excerpt=c["excerpt"],
+                    claim_index=c["claim_index"],
+                    marker=c["marker"],
+                )
             )
-        )
+        for rank, p in enumerate(passages, start=1):
+            db.add(
+                RetrievalResult(
+                    message_id=msg.id,
+                    chunk_id=p.chunk_id,
+                    rank=rank,
+                    vector_score=p.vector_score,
+                    keyword_score=p.keyword_score,
+                    fused_score=p.fused_score,
+                    rerank_score=p.rerank_score,
+                )
+            )
+        message_id = msg.id
     db.flush()
     if s.log_content:
         log.info("chat question", extra={"question": question, "status": status})
@@ -359,7 +367,7 @@ def ask(
         citations=citations_out,
         passages=[_passage_out(p) for p in passages],
         run=run,
-        conversation_id=conversation.id,
-        message_id=msg.id,
+        conversation_id=conversation.id if conversation is not None else None,
+        message_id=message_id,
         dropped_claims=validation.dropped,
     )

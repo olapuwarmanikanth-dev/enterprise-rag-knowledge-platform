@@ -131,6 +131,23 @@ test("admin: reported answer reaches the review queue; usage and audit", async (
   await shot(page, "07-usage-audit");
 });
 
+test("admin: runs the evaluation set and reviews a case", async ({ page }) => {
+  test.setTimeout(120_000);
+  await login(page, "admin@demo.local");
+  await page.getByRole("link", { name: "Evaluation" }).click();
+  await expect(page.getByRole("heading", { name: "Index configurations" })).toBeVisible();
+  await page.getByRole("button", { name: "Run evaluation" }).click();
+  const detail = page.getByRole("region", { name: /Run #\d+/ });
+  await expect(detail.getByText("succeeded")).toBeVisible({ timeout: 90_000 });
+  await expect(detail.getByText("citation validity")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Runs" }).getByText("succeeded")).toBeVisible();
+  await expect(detail.locator(".stat").filter({ hasText: "injection violations" })).toContainText("0");
+  const first = detail.getByRole("combobox").first();
+  await first.selectOption("supported");
+  await expect(detail.locator(".stat").filter({ hasText: "reviewed" })).toContainText("1 (1/0/0)");
+  await shot(page, "09-evaluation-run");
+});
+
 test("signs in and asks on a phone @mobile", async ({ page }) => {
   await login(page, "reader@demo.local");
   const turn = await ask(page, "How long is the warranty on the robots?");

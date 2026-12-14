@@ -8,6 +8,7 @@ excerpts, not prose. Sentences flagged as instruction-like are never quoted.
 
 from __future__ import annotations
 
+import math
 import re
 
 from app.answering import Draft, DraftClaim
@@ -60,7 +61,11 @@ def identifiers(text: str) -> set[str]:
 
 
 def _required_overlap(n_question_terms: int) -> int:
-    return 1 if n_question_terms <= 2 else 2
+    """Short questions need every term ("capital of France" must not match "capital cities");
+    longer ones need at least half of their terms, and never fewer than two."""
+    if n_question_terms <= 2:
+        return max(n_question_terms, 1)
+    return max(2, math.ceil(n_question_terms / 2))
 
 
 class ExtractiveAnswerer:

@@ -242,3 +242,99 @@ export interface AuditEvent {
   details: Record<string, unknown>;
   created_at: string;
 }
+
+export interface IndexConfig {
+  id: number;
+  name: string;
+  chunk_size_chars: number;
+  chunk_overlap_chars: number;
+  chunker_version: string;
+  embedding_provider: string;
+  embedding_model: string;
+  embedding_dim: number;
+  created_at: string;
+  active: boolean;
+  indexed_documents: number;
+}
+
+export interface IndexConfigCreated {
+  config: IndexConfig;
+  created: boolean;
+  jobs_queued: number;
+}
+
+export interface EvaluationSet {
+  id: number;
+  name: string;
+  version: string;
+  source_sha256: string;
+  cases: number;
+  categories: Record<string, number>;
+  created_at: string;
+}
+
+export interface EvalMetrics {
+  cases: number;
+  recall_at_k: number | null;
+  precision_at_k: number | null;
+  mrr: number | null;
+  correct_abstention_rate: number | null;
+  false_abstention_rate: number | null;
+  citation_validity: number | null;
+  answer_point_coverage: number | null;
+  injection_violations: number;
+  errors: number;
+  latency_ms_p50: number | null;
+  latency_ms_p95: number | null;
+  input_tokens: number;
+  output_tokens: number;
+  faithfulness_reviewed: number;
+  faithfulness: Record<string, number>;
+  by_category: Record<string, { cases: number; recall_at_k: number | null; mrr: number | null; answered: number }>;
+}
+
+export interface EvalRun {
+  id: number;
+  set_id: number;
+  index_config_id: number;
+  top_k: number;
+  rerank_provider: string;
+  answer_provider: string;
+  answer_model: string;
+  min_retrieval_score: number;
+  git_sha: string | null;
+  status: string;
+  error: string | null;
+  metrics: EvalMetrics | null;
+  created_by: number | null;
+  started_at: string;
+  finished_at: string | null;
+}
+
+export type Faithfulness = "supported" | "partial" | "unsupported";
+
+export interface EvalResult {
+  id: number;
+  case_id: number;
+  case_key: string;
+  category: string;
+  question: string;
+  answerable: boolean;
+  answer_status: string;
+  answer_reason: string | null;
+  answer_text: string;
+  recall_at_k: number | null;
+  precision_at_k: number | null;
+  reciprocal_rank: number | null;
+  citations_valid: number;
+  citations_total: number;
+  answer_point_hits: number;
+  answer_points_total: number;
+  forbidden_hits: string[];
+  latency_ms: number;
+  human_faithfulness: Faithfulness | null;
+}
+
+export interface EvalRunDetail extends EvalRun {
+  results: EvalResult[];
+}

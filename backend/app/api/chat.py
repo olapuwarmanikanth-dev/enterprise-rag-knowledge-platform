@@ -88,6 +88,7 @@ def chat_query(body: QueryIn, db: DbSession, member: CurrentMember) -> QueryOut:
         options=AskOptions(top_k=body.top_k),
     )
     db.commit()
+    assert result.conversation_id is not None and result.message_id is not None
     return QueryOut(
         status=result.status,
         reason=result.reason,

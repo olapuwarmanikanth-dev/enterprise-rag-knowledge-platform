@@ -46,10 +46,10 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 |---|---|---|---|---|
 | REQ-022 | Manage workspaces, users, roles | 2/5 | API (`app/api/workspaces.py`, 16 tests) + `WorkspacePage.tsx` (settings, add/remove members, change role). Workspace creation is API-only (platform admin) | DONE |
 | REQ-023 | Manage documents and indexing jobs from admin UI | 5 | `DocumentsPage.tsx` (upload, status polling), `DocumentDetailPage.tsx` (versions, replace, access level, re-index, delete), `JobsPage.tsx`; E2E `editor: upload → indexed → … → delete` | DONE |
-| REQ-024 | Retention settings | 6 | `retention_days`, purge command | TODO |
-| REQ-025 | Curated evaluation set: questions, expected passages, answer points | 2/6 | evaluation.md; `eval/sets/quillmoor-v1.json` | TODO |
-| REQ-026 | Recall@k / Precision@k, citation coverage, human faithfulness, latency, cost | 6 | evaluation.md § Metrics | TODO |
-| REQ-027 | Compare chunk sizes, embedding models, top-k, reranker; store experiment config | 6–7 | `index_configs`, `evaluation_runs` | TODO |
+| REQ-024 | Retention settings | 6 | Per-workspace `retention_days` (fallback `RETENTION_DAYS`); `app/services/retention.py::purge_conversations` run hourly by the worker and by `python -m app.cli purge`; audit event with count only; `tests/test_evaluation.py::test_retention_purges_only_expired_conversations` | DONE |
+| REQ-025 | Curated evaluation set: questions, expected passages, answer points | 2/6 | `eval/sets/quillmoor-v1.json` (47 cases, 7 categories, expected evidence, answer points, forbidden phrases); evaluation.md; `tests/test_evaluation.py::test_every_evidence_phrase_is_on_its_page` | DONE |
+| REQ-026 | Recall@k / Precision@k, citation coverage, human faithfulness, latency, cost | 6 | `app/evaluation.py::score_case`, `aggregate` (recall@k, precision@k, MRR, abstention, citation validity, answer-point coverage, injection violations, latency p50/p95, tokens, human faithfulness counts); Evaluation page review; `tests/test_evaluation.py`. Cost only from usage records when a paid provider is used | DONE |
+| REQ-027 | Compare chunk sizes, embedding models, top-k, reranker; store experiment config | 6–7 | `POST /index-configs` (chunk size/overlap) indexes next to the live config; runs store config, top-k, reranker, answer provider, git SHA; `tests/test_evaluation.py::test_experiment_index_config_is_built_and_used`. Grid report in Phase 7 | PARTIAL |
 | REQ-028 | Feedback review and failure examples | 5–7 | feedback review page; failures section in the evaluation report | TODO |
 | REQ-029 | No metric without a reproducible evaluation set | 7 | report generated from stored runs with git SHA | TODO |
 
@@ -62,16 +62,16 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 | REQ-032 | Checksum and parser/chunker/embedding versions retained | 2–3 | `document_versions.sha256`, `parser`, `parser_version`; `index_configs.chunker_version`, `embedding_provider`, `embedding_model`, `embedding_dim` | DONE |
 | REQ-033 | POST/GET /documents, POST /documents/{id}/reindex | 3 | `app/api/documents.py`; `tests/test_ingestion.py` | DONE |
 | REQ-034 | POST /chat/query with answer, citations, passages, abstention reason, run metadata | 4 | `app/api/chat.py::chat_query` → `{status, reason, answer, claims, citations, passages, run, conversation_id, message_id}` | DONE |
-| REQ-035 | GET /documents/{id}/pages/{page}, POST /feedback, POST /evaluations/run | 4–6 | Pages (Phase 3) and `POST /feedback` done; `POST /evaluations/run` in Phase 6 | PARTIAL |
+| REQ-035 | GET /documents/{id}/pages/{page}, POST /feedback, POST /evaluations/run | 4–6 | `GET /documents/{id}/pages/{page}`, `POST /feedback`, `POST /evaluations/run` (202, background); `tests/test_evaluation.py` | DONE |
 | REQ-036 | OpenAPI docs, health/readiness, background ingestion jobs | 2–3 | `/docs`, `/health`, `/ready` (DB + pgvector + storage), Postgres `SKIP LOCKED` worker `app/ingest/worker.py` + `python -m app.cli worker`; `tests/test_platform.py::test_health_and_ready`, `tests/test_ingestion.py` | DONE |
 
 ## Security, reliability and responsible use
 
 | ID | Requirement | Phase | Plan / Evidence | Status |
 |---|---|---|---|---|
-| REQ-037 | Workspace authorization before retrieval; explicit cross-tenant leakage tests | 4/6 | Retrieval filter in SQL + 404 for foreign conversations/feedback/messages; `tests/test_chat.py::test_identical_text_in_other_workspace_never_leaks`. Full endpoint sweep in Phase 6 | PARTIAL |
+| REQ-037 | Workspace authorization before retrieval; explicit cross-tenant leakage tests | 4/6 | Retrieval filter in SQL; every id route returns 404 across workspaces and changes nothing; lists never show foreign objects; `tests/test_security.py::test_cross_workspace_ids_are_404`, `::test_lists_never_show_other_workspaces`, `tests/test_chat.py::test_identical_text_in_other_workspace_never_leaks` | DONE |
 | REQ-038 | Upload validation, malware-scan integration point, size limits, safe parsers | 3 | Size cap, magic bytes, ZIP entry/size caps, page/chunk caps, parse time limit, filename metadata only, malware hook `app/ingest/scan.py` (`none`/`clamd`); `tests/test_parsing.py::test_docx_zip_bomb_guards`, `tests/test_ingestion.py::test_filename_is_metadata_only`. clamd path not exercised in CI | DONE |
-| REQ-039 | No API key exposure; log redaction; deletion and retention controls | 2/6 | security.md T7, T11 | TODO |
+| REQ-039 | No API key exposure; log redaction; deletion and retention controls | 2/6 | Keys only from env; JSON logs redact bearer tokens, keys, emails, cards, phones; question text logged only with `LOG_CONTENT=true` (still redacted); conversation delete + retention purge; `tests/test_security.py::test_question_and_token_are_not_logged`, `::test_content_logging_is_opt_in_and_still_redacted` | DONE |
 | REQ-040 | No tools or external actions in the answer path | 4 | `app/answering/anthropic_answerer.py` sends no `tools`; output is data only; `tests/test_answering.py::test_anthropic_request_shape_and_parse` asserts no tools | DONE |
 | REQ-041 | Rate limits on ingestion and chat; token, file, concurrency, cost limits | 4/6 | Upload/h and chat/min rate limits, max question length, top-k ≤ 20, `ANTHROPIC_MAX_TOKENS`, per-workspace daily token budget checked before each paid call, usage records (`GET /usage`); `tests/test_chat.py::test_question_limits`, `::test_paid_answers_record_usage_and_respect_the_daily_budget`. In-memory limiter (single process) | DONE |
 | REQ-042 | No training on user documents; no false private-deployment claims | 8 | README data-flow section | TODO |
@@ -85,7 +85,7 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 | REQ-045 | Citation mapping tests | `tests/test_chat.py::test_answer_has_citations_that_point_into_the_page`, `tests/test_answering.py::test_grounding_keeps_supported_claim_with_exact_offsets` | DONE |
 | REQ-046 | Hallucination guard (abstention) tests | `tests/test_chat.py::test_unanswerable_questions_abstain`, `::test_invented_claims_are_dropped_and_answer_abstains`, `tests/test_answering.py::test_grounding_drops_unsupported_claims` | DONE |
 | REQ-047 | Prompt-injection test documents | `sample_data/knowledge_pack/vendor-onboarding-notes.md` (planted instructions); `tests/test_chat.py::test_planted_injection_does_not_change_the_answer`, `tests/test_answering.py::test_injection_detector_flags` | DONE |
-| REQ-048 | E2E upload → index → query → citation click → delete/re-index | `frontend/e2e/knowledge.spec.ts`: upload → ready → answer cites it → re-index → job succeeded → delete → abstains; citation click → highlighted source; reader access; mobile. 4/4 passed locally (real API + worker + Postgres/pgvector) | DONE |
+| REQ-048 | E2E upload → index → query → citation click → delete/re-index | `frontend/e2e/knowledge.spec.ts`: upload → ready → answer cites it → re-index → job succeeded → delete → abstains; citation click → highlighted source; reader access; mobile. plus admin evaluation run + faithfulness review. 5/5 passed locally (real API + worker + Postgres/pgvector) | DONE |
 
 ## Definition of Done and common standards
 

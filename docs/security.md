@@ -24,11 +24,11 @@
 | T4 | Hallucinated answers | Score threshold before generation; grounding validator drops uncited claims; abstain if none left | hallucination-guard tests with unanswerable questions |
 | T5 | Malicious uploads (zip bomb, XXE, huge PDF, polyglot) | Size limit, magic-byte check, ZIP entry count and uncompressed-size caps, python-docx uses lxml with entity resolution off, page and chunk caps, parsing in the worker with a time limit, malware scan hook | parser tests with crafted files |
 | T6 | Path traversal or file disclosure | Storage keys are SHA-256 based; original filenames are metadata only; files are served only as extracted text, never raw | storage and API tests |
-| T7 | Secret leakage | Keys only from environment; never returned or logged; logs redact `Authorization`, keys and question text by default (`LOG_CONTENT=false`) | log tests |
+| T7 | Secret leakage | Keys only from environment; never returned or logged; logs redact `Authorization`, keys and question text by default (`LOG_CONTENT=false`) | `tests/test_security.py` log tests |
 | T8 | Cost abuse | Rate limits on chat and upload, max question length, max passages, max output tokens, per-workspace daily token budget checked before each model call | limit tests |
 | T9 | Brute-force login | Login rate limit, generic error message, argon2 | auth tests |
 | T10 | Stored XSS through filenames, titles or document text | React escaping only; no `dangerouslySetInnerHTML`; CSP header | frontend test + header test |
-| T11 | Data retention | Per-workspace `retention_days` purge for conversations; document delete removes file, pages and chunks, keeps audit metadata | retention tests |
+| T11 | Data retention | Per-workspace `retention_days` purge for conversations; document delete removes file, pages and chunks, keeps audit metadata | `tests/test_evaluation.py::test_retention_purges_only_expired_conversations` |
 | T12 | Training on customer data / misleading claims | The app does not train any model. README states which providers receive which data when configured, and does not claim a private deployment | documentation |
 
 ## Out of scope for v1

@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.ratelimit import limiter
 from app.db.base import Base
-from app.db.session import get_db
+from app.db.session import get_db, get_maker
 from app.main import app
 from app.seed import seed_base
 
@@ -64,6 +64,7 @@ def api(migrated_engine: Engine) -> Iterator[Api]:
             yield s
 
     app.dependency_overrides[get_db] = _get_db
+    app.dependency_overrides[get_maker] = lambda: maker
     try:
         with TestClient(app) as client:
             yield Api(client=client, maker=maker, workspaces=ids)

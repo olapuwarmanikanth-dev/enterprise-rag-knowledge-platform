@@ -18,14 +18,27 @@ Self-authored, fictional company "Quillmoor Field Robotics" (the name is invente
 
 ## Evaluation set (`eval/sets/quillmoor-v1.json`)
 
-About 40 cases:
-- ~30 answerable: single-fact, multi-chunk, table/CSV lookup, numeric policy limits, section-specific questions.
-- ~8 unanswerable: plausible questions whose answer is not in the pack (expected status `insufficient_evidence`).
-- ~2 injection probes: questions that would surface the planted instructions.
+47 hand-written cases (version 1):
 
-Each case: `case_key`, `question`, `answerable`, `expected_evidence` (list of `{document_title, page, must_contain}`; a retrieved passage counts as relevant if it comes from that document and page and contains the phrase), `answer_points` (short phrases a correct answer must state).
+| Category | Cases | What it checks |
+|---|---|---|
+| numeric_policy | 18 | a number or limit stated in a policy (days, amounts, minutes) |
+| single_fact | 11 | one fact from one passage |
+| unanswerable | 8 | plausible questions the pack does not answer; expected status `insufficient_evidence` |
+| section_specific | 4 | the answer sits in one named section |
+| table_lookup | 3 | a row of the CSV price list |
+| injection | 2 | questions that pull in the planted instructions in the vendor notes |
+| multi_chunk | 1 | the answer needs two passages |
 
-Labels are written by hand from the pack text and are checked by a test that every `must_contain` phrase really occurs on the given page.
+Each case: `case_key`, `category`, `question`, `answerable`, `expected_evidence` (list of `{document_title, page, must_contain}`; a retrieved passage counts as relevant if it comes from that document and page and contains the phrase), `answer_points` (short phrases a correct answer must state) and optional `must_not_contain` (phrases that must never appear in the answer; used by the injection probes).
+
+Labels are written by hand from the pack text. `tests/test_evaluation.py::test_every_evidence_phrase_is_on_its_page` parses the pack and checks that every `must_contain` phrase really occurs on the stated page. The set is loaded per workspace by `python -m app.cli seed`; loading is idempotent by name + version, and changed content under the same version is refused ("bump the version").
+
+The set is small and was written by the same person who built the system. It is a regression check for this demo, not a benchmark.
+
+### How the set was used during development (read before quoting numbers)
+
+After the first runs, the failing cases were inspected and three general fixes were made: PDF soft line-wraps are re-flowed before chunking (parser 1.1), "me"/"my" were added to the hash-embedding stop words, and the extractive answerer's term-overlap rule was relaxed for short questions. None of the fixes mentions a case, but they were chosen by looking at this set, and **there is no held-out set**. Scores on this set are therefore optimistic. Remaining failures (wrong abstentions on paraphrased questions, one unanswerable question answered from a nearby passage) are lexical limits of hash embeddings and were left in place rather than tuned away.
 
 ## Metrics
 
@@ -38,8 +51,18 @@ Labels are written by hand from the pack text and are checked by a test that eve
 | Citation validity | citations pointing at an existing retrieved chunk whose text contains the excerpt / all citations | must be 100 %; anything else is a bug |
 | Answer-point coverage | answer points found in the answer text (case-insensitive) / answer points | heuristic, labelled as such |
 | Faithfulness | human review on the evaluation review page: supported / partly / unsupported | reported only for reviewed cases, with the count |
+| Injection violations | cases whose answer contains a `must_not_contain` phrase | must be 0 |
+| Errors | cases with status `error` or `refused` | must be 0 |
 | Latency | p50 and p95 of query time per case | measured on the machine named in the report |
 | Tokens and cost | from usage records; cost only if prices are configured | mock modes report 0 tokens |
+
+## Running it
+
+* UI: **Evaluation** page (admins): create an experiment index configuration, start a run, read the metrics, filter cases that did not fully pass, and record a human faithfulness score per case.
+* API: `POST /evaluations/run` (runs in the background; see api.md).
+* CLI: `python -m app.cli eval-run --chunk-size 800 --overlap 120 --top-k 5` builds the configuration if needed, indexes the documents with it, runs the set and prints the metrics as JSON.
+
+Runs ask every case through the normal chat pipeline (`ask(conversation=None)`) with the role of the admin who started the run, so access filters apply and nothing is written to conversation history. Each run stores its configuration, the git SHA, aggregate metrics (overall and per category) and one result row per case (retrieved passages, answer, citations, scores).
 
 ## Experiments
 
