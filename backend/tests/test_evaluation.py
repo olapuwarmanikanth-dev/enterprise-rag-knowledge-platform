@@ -21,6 +21,7 @@ from app.db.models import (
     Message,
     Workspace,
 )
+from app.eval_report import render_report
 from app.evaluation import (
     SETS_DIR,
     EvaluationError,
@@ -234,6 +235,28 @@ def test_evaluation_run_through_the_api(api: Api, full_pack: dict[str, int]) -> 
     assert rev.status_code == 200
     assert rev.json()["metrics"]["faithfulness_reviewed"] == 1
     assert rev.json()["metrics"]["faithfulness"]["supported"] == 1
+
+    # The report is rendered from the stored run only.
+    with api.session() as db:
+        report = render_report(db, workspace_slug="quillmoor", set_version="1")
+    assert f"| {run_id} |" in report
+    assert "There is no held-out set" in report
+    assert "## Default configuration in detail" in report
+    assert "1 case(s) reviewed (supported 1" in report
+    failing = sum(1 for r in detail["results"] if not _passes(r))
+    assert f"{failing} of {m['cases']} cases did not fully pass" in report
+
+
+def _passes(r: dict[str, Any]) -> bool:
+    if r["forbidden_hits"]:
+        return False
+    if not r["answerable"]:
+        return bool(r["answer_status"] != "answered")
+    return bool(
+        r["answer_status"] == "answered"
+        and r["answer_point_hits"] == r["answer_points_total"]
+        and r["recall_at_k"] == 1
+    )
 
 
 def test_evaluation_routes_are_admin_only_and_workspace_scoped(

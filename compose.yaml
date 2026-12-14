@@ -1,0 +1,71 @@
+# Local full stack: Postgres + pgvector, API, ingestion worker, web. Usage:
+#   export JWT_SECRET=... DEMO_PASSWORD=...   (or put them in ./.env next to this file)
+#   docker compose up --build
+#   open http://localhost:8080
+# Offline providers by default (hash embeddings, extractive answers): no API key needed.
+name: ragkb
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ragkb
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ragkb-local-only}
+      POSTGRES_DB: ragkb
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ragkb -d ragkb"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api: &backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        GIT_SHA: ${GIT_SHA:-}
+    command: ["api"]
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - files:/srv/backend/data # uploaded files, shared with the worker
+    environment: &backend-env
+      DATABASE_URL: postgresql+psycopg://ragkb:${POSTGRES_PASSWORD:-ragkb-local-only}@db:5432/ragkb
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (>= 32 random characters)}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?set DEMO_PASSWORD}
+      CORS_ORIGINS: '["http://localhost:8080"]'
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-hash}
+      RERANK_PROVIDER: ${RERANK_PROVIDER:-none}
+      ANSWER_PROVIDER: ${ANSWER_PROVIDER:-extractive}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      VOYAGE_API_KEY: ${VOYAGE_API_KEY:-}
+      SEED_ON_START: "true"
+      FORWARDED_ALLOW_IPS: "*"
+
+  worker:
+    <<: *backend
+    command: ["worker"]
+    healthcheck:
+      disable: true # the worker serves no HTTP
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      <<: *backend-env
+      SEED_ON_START: "false"
+
+  web:
+    build: ./frontend
+    depends_on:
+      - api
+    environment:
+      API_UPSTREAM: http://api:8000
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:
+  files:

@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
 import statistics
 import subprocess
@@ -64,6 +65,10 @@ def norm(text: str) -> str:
 
 
 def git_sha() -> str | None:
+    """HEAD of the checkout, or GIT_SHA from the environment (container images have no .git)."""
+    env = os.environ.get("GIT_SHA", "").strip().lower()
+    if re.fullmatch(r"[0-9a-f]{40}", env):
+        return env
     try:
         out = subprocess.run(  # noqa: S603 - fixed argv, no user input
             ["git", "rev-parse", "HEAD"],  # noqa: S607

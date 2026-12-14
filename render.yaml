@@ -1,0 +1,61 @@
+# Render Blueprint: API + embedded worker (Docker, free plan) and the static frontend.
+# Postgres with pgvector is external (for example Neon's free tier: CREATE EXTENSION vector is
+# run by the first migration). NOT deployed or verified yet.
+# Render's free plan has no background workers or persistent disk, so the API container also runs
+# the ingestion worker (EMBEDDED_WORKER=true) and uploaded originals are lost on restart; page
+# text and chunks stay in Postgres, so answers and the source viewer keep working, but a
+# re-index of an uploaded document needs the file uploaded again.
+services:
+  - type: web
+    name: ragkb-api
+    runtime: docker
+    plan: free
+    rootDir: .
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /ready
+    envVars:
+      - key: DATABASE_URL          # postgresql+psycopg://...?sslmode=require
+        sync: false
+      - key: DEMO_PASSWORD         # password for the seeded demo users
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: EMBEDDING_PROVIDER    # the public demo never uses a paid key
+        value: hash
+      - key: RERANK_PROVIDER
+        value: none
+      - key: ANSWER_PROVIDER
+        value: extractive
+      - key: SEED_ON_START
+        value: "true"
+      - key: EMBEDDED_WORKER
+        value: "true"
+      - key: FORWARDED_ALLOW_IPS   # Render's proxy sets X-Forwarded-For
+        value: "*"
+      - key: CORS_ORIGINS
+        value: '["https://ragkb-web.onrender.com"]'
+
+  - type: web
+    name: ragkb-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://ragkb-api.onrender.com/api/*
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer

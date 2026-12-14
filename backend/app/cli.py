@@ -8,6 +8,8 @@ Usage (from backend/):
     python -m app.cli worker --drain    # process queued jobs, then exit
     python -m app.cli purge             # delete conversations past their retention period
     python -m app.cli eval-run [--chunk-size 800 --overlap 120 --top-k 5 ...]
+    python -m app.cli eval-grid         # 3 chunk sizes x 2 overlaps x 3 top-k, offline providers
+    python -m app.cli eval-report       # docs/evaluation-report.md from the stored runs
 """
 
 from __future__ import annotations
@@ -70,8 +72,10 @@ def cmd_purge(_: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_eval_run(args: argparse.Namespace) -> int:
-    import json
+def _eval_once(
+    args: argparse.Namespace, chunk_size: int, overlap: int, top_k: int
+) -> dict[str, object]:
+    """Build (if needed) the index configuration, run the set once, return a summary."""
     from pathlib import Path
 
     from sqlalchemy import select
@@ -95,10 +99,9 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
         ws = db.scalar(select(Workspace).where(Workspace.slug == args.workspace))
         user = db.scalar(select(User).where(User.email == args.as_user))
         if ws is None or user is None:
-            print("unknown workspace or user", file=sys.stderr)
-            return 2
+            raise SystemExit("unknown workspace or user")
         es = load_set(db, ws.id, Path(args.set) if args.set else SETS_DIR / "quillmoor-v1.json")
-        cfg, created = ensure_index_config(db, ws, chunk_size=args.chunk_size, overlap=args.overlap)
+        cfg, created = ensure_index_config(db, ws, chunk_size=chunk_size, overlap=overlap)
         db.commit()
         ws_id, cfg_id, user_id, set_id = ws.id, cfg.id, user.id, es.id
     queued = build_index(maker, ws_id, cfg_id, user_id)
@@ -112,7 +115,7 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
             RunConfig(
                 set_id=set_id,
                 index_config_id=cfg_id,
-                top_k=args.top_k,
+                top_k=top_k,
                 rerank_provider=args.rerank,
                 answer_provider=args.answer,
                 min_retrieval_score=(
@@ -126,17 +129,62 @@ def cmd_eval_run(args: argparse.Namespace) -> int:
     with maker() as db:
         done = db.get(EvaluationRun, run_id)
         assert done is not None
-        summary = {
+        return {
             "run_id": done.id,
             "status": done.status,
             "error": done.error,
+            "chunk_size": chunk_size,
+            "overlap": overlap,
+            "top_k": top_k,
             "index_config_id": cfg_id,
             "index_config_created": created,
             "documents_indexed": queued,
             "metrics": {k: v for k, v in (done.metrics or {}).items() if k != "by_category"},
         }
+
+
+def cmd_eval_run(args: argparse.Namespace) -> int:
+    import json
+
+    summary = _eval_once(args, args.chunk_size, args.overlap, args.top_k)
     print(json.dumps(summary, indent=2))
     return 0 if summary["status"] == "succeeded" else 1
+
+
+GRID_CHUNK_SIZES = (400, 800, 1200)
+GRID_OVERLAP_SHARES = (0.0, 0.15)
+GRID_TOP_K = (3, 5, 8)
+
+
+def cmd_eval_grid(args: argparse.Namespace) -> int:
+    """Chunk size x overlap x top-k on the offline providers; one stored run per cell."""
+    failed = 0
+    for size in GRID_CHUNK_SIZES:
+        for share in GRID_OVERLAP_SHARES:
+            for k in GRID_TOP_K:
+                r = _eval_once(args, size, int(size * share), k)
+                m = r["metrics"]
+                assert isinstance(m, dict)
+                print(
+                    f"run {r['run_id']:>4}  chunk {size:>4}/{int(size * share):<3}  k={k}  "
+                    f"{r['status']}  recall={m.get('recall_at_k')}  mrr={m.get('mrr')}"
+                )
+                failed += r["status"] != "succeeded"
+    return 1 if failed else 0
+
+
+def cmd_eval_report(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from app.db.session import get_sessionmaker
+    from app.eval_report import render_report
+
+    with get_sessionmaker()() as db:
+        text = render_report(db, workspace_slug=args.workspace, set_version=args.set_version)
+    out = Path(args.out)
+    out.write_text(text, encoding="utf-8", newline="\n")
+    print(f"wrote {out}")
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -151,17 +199,27 @@ def build_parser() -> argparse.ArgumentParser:
     worker.add_argument("--drain", action="store_true", help="process queued jobs, then exit")
     worker.set_defaults(fn=cmd_worker)
     sub.add_parser("purge", help="apply conversation retention").set_defaults(fn=cmd_purge)
-    ev = sub.add_parser("eval-run", help="run an evaluation set with one configuration")
-    ev.add_argument("--workspace", default="quillmoor")
-    ev.add_argument("--as-user", default="admin@demo.local", help="runs use this user's role")
-    ev.add_argument("--set", help="set file (default eval/sets/quillmoor-v1.json)")
-    ev.add_argument("--chunk-size", type=int, default=800)
-    ev.add_argument("--overlap", type=int, default=120)
-    ev.add_argument("--top-k", type=int, default=5)
-    ev.add_argument("--rerank", choices=["none", "voyage"], default="none")
-    ev.add_argument("--answer", choices=["extractive", "anthropic"], default="extractive")
-    ev.add_argument("--min-score", type=float, default=None)
-    ev.set_defaults(fn=cmd_eval_run)
+    for name, fn, text in (
+        ("eval-run", cmd_eval_run, "run an evaluation set with one configuration"),
+        ("eval-grid", cmd_eval_grid, "run chunk size x overlap x top-k on offline providers"),
+    ):
+        ev = sub.add_parser(name, help=text)
+        ev.add_argument("--workspace", default="quillmoor")
+        ev.add_argument("--as-user", default="admin@demo.local", help="runs use this user's role")
+        ev.add_argument("--set", help="set file (default eval/sets/quillmoor-v1.json)")
+        if name == "eval-run":
+            ev.add_argument("--chunk-size", type=int, default=800)
+            ev.add_argument("--overlap", type=int, default=120)
+            ev.add_argument("--top-k", type=int, default=5)
+        ev.add_argument("--rerank", choices=["none", "voyage"], default="none")
+        ev.add_argument("--answer", choices=["extractive", "anthropic"], default="extractive")
+        ev.add_argument("--min-score", type=float, default=None)
+        ev.set_defaults(fn=fn)
+    rep = sub.add_parser("eval-report", help="write docs/evaluation-report.md from stored runs")
+    rep.add_argument("--workspace", default="quillmoor")
+    rep.add_argument("--set-version", default="1")
+    rep.add_argument("--out", default="../docs/evaluation-report.md")
+    rep.set_defaults(fn=cmd_eval_report)
     return parser
 
 

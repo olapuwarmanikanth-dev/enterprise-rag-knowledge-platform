@@ -75,7 +75,6 @@ class Settings(BaseSettings):
     worker_poll_seconds: float = Field(default=1.0, gt=0, le=60)
     worker_lease_seconds: int = Field(default=300, ge=10, le=3600)
     worker_max_attempts: int = Field(default=3, ge=1, le=10)
-    embedded_worker: bool = False  # run the worker inside the API process (free hosts)
 
     retention_days: int | None = None
     demo_password: SecretStr | None = None
