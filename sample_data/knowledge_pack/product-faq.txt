@@ -1,0 +1,26 @@
+QUILLMOOR FIELD ROBOTICS - PRODUCT FAQ
+Fictional company and products. Self-authored sample document, released under CC BY 4.0.
+
+Which robot models does Quillmoor sell?
+Quillmoor sells three models. The Scout S2 is a small inspection robot for greenhouses. The Ranger R5 is a mid-size robot for vineyard row monitoring. The Harvester H9 is a large robot that picks soft fruit.
+
+How long does a battery charge last?
+The Scout S2 runs for 6 hours on one charge. The Ranger R5 runs for 9 hours. The Harvester H9 runs for 5 hours because its picking arms use more power. A full recharge takes 2.5 hours for every model.
+
+What warranty comes with a robot?
+Every robot comes with a 24-month standard warranty that covers parts and labour. Batteries are covered for 12 months. The warranty can be extended to 48 months by buying a Care Plus contract within 90 days of delivery.
+
+What does the warranty not cover?
+The warranty does not cover damage caused by flooding, by operating the robot outside the temperature range of -5 to 45 degrees Celsius, or by repairs carried out by anyone other than a Quillmoor-certified technician.
+
+When can I reach customer support?
+Phone support is open Monday to Friday from 07:00 to 19:00 and Saturday from 08:00 to 12:00. During the harvest season, from 1 June to 30 September, phone support is also open on Sundays from 08:00 to 12:00. Email support is answered within one business day.
+
+How do I update the robot software?
+Software updates are delivered over the air. Updates are installed only when the robot is docked and charging, and an operator must confirm each update on the robot's touch screen.
+
+Can a robot work at night?
+The Ranger R5 and the Harvester H9 have lidar navigation and can work at night. The Scout S2 depends on its cameras and should only be used in daylight or under greenhouse lighting.
+
+How many robots can one operator supervise?
+One trained operator can supervise up to 8 Scout S2 robots, up to 4 Ranger R5 robots, or up to 2 Harvester H9 robots at the same time.

@@ -1,0 +1,16 @@
+part_number,description,compatible_models,price_eur,lead_time_days
+QFR-BAT-S2,Battery pack 48V for Scout S2,Scout S2,640,5
+QFR-BAT-R5,Battery pack 72V for Ranger R5,Ranger R5,1180,7
+QFR-BAT-H9,Battery pack 96V for Harvester H9,Harvester H9,2350,14
+QFR-WHL-S2,Drive wheel assembly,Scout S2,210,3
+QFR-WHL-R5,All-terrain drive wheel,Ranger R5,385,5
+QFR-TRK-H9,Rubber track segment,Harvester H9,520,10
+QFR-CAM-01,Stereo camera module,Scout S2;Ranger R5,890,7
+QFR-LDR-02,Lidar sensor 32-beam,Ranger R5;Harvester H9,2740,21
+QFR-GRP-H9,Soft-fruit gripper finger set,Harvester H9,155,4
+QFR-ARM-H9,Picking arm servo,Harvester H9,960,12
+QFR-CHG-01,Docking charger,Scout S2;Ranger R5;Harvester H9,430,5
+QFR-DK-200,Diagnostic cable kit,Scout S2;Ranger R5;Harvester H9,95,2
+QFR-GPS-03,RTK GPS antenna,Ranger R5;Harvester H9,610,9
+QFR-BMP-S2,Front bumper with contact sensor,Scout S2,120,3
+QFR-SCR-01,Operator touch screen,Scout S2;Ranger R5;Harvester H9,470,8

@@ -1,0 +1,29 @@
+Quillmoor Field Robotics - IT Security Policy
+Purpose and scope
+This policy applies to every employee, contractor and temporary worker who uses a Quillmoor laptop, tablet, phone or account. Fictional company. Self-authored sample document, released under CC BY 4.0.
+The IT service desk owns this policy and reviews it every 12 months. Exceptions must be approved in writing by the Head of IT.
+=== PAGE ===
+Passwords
+Passwords for company accounts must be at least 14 characters long. Passphrases made of several unrelated words are recommended.
+Passwords must not be reused across company and personal accounts. Company passwords are stored only in the approved password manager.
+Accounts are locked for 15 minutes after 5 failed sign-in attempts. Passwords are changed only when there is a sign of compromise, not on a fixed schedule.
+=== PAGE ===
+Multi-factor authentication
+Multi-factor authentication (MFA) is mandatory for email, the VPN, the code repository and the robot fleet console.
+The approved second factors are a hardware security key or the company authenticator app. SMS codes are not accepted as a second factor.
+A lost security key must be reported to the IT service desk on the same day. A temporary bypass code is valid for 24 hours only.
+=== PAGE ===
+Lost or stolen devices
+Report a lost or stolen laptop, tablet or phone to the IT service desk within 1 hour of noticing the loss, by phone on extension 4400.
+The service desk remotely locks the device and, after 24 hours without recovery, wipes it. A police report is required for stolen devices before a replacement is issued.
+All company laptops use full-disk encryption, so a lost device is reported as a security incident only if it was unlocked when it was lost.
+=== PAGE ===
+Incident reporting
+Suspected security incidents, including phishing emails that were clicked, must be reported to security@quillmoor.example within 30 minutes.
+Do not try to investigate an incident yourself and do not delete suspicious emails; forward them as attachments.
+Severity 1 incidents, such as a compromised robot fleet console, are escalated to the Head of IT immediately and to customers within 72 hours if customer data is affected.
+=== PAGE ===
+Data classification
+Quillmoor uses four data classes: Public, Internal, Confidential and Restricted.
+Customer field data, such as farm maps and yield records, is Confidential. Employee health records and payroll data are Restricted.
+Restricted data must never be stored on removable media. Confidential data may be shared with customers only through the customer portal.
