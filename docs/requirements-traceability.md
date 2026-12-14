@@ -21,23 +21,23 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 
 | ID | Requirement | Phase | Plan / Evidence | Status |
 |---|---|---|---|---|
-| REQ-009 | Embeddings through a provider adapter; local/mock mode for tests | 4 | `app/embeddings.py`: `HashEmbedder` (default, offline) and `VoyageEmbedder` (optional); `tests/test_chunking_embeddings.py`. Retrieval use comes in Phase 4 | PARTIAL |
-| REQ-010 | Vector similarity search; optional keyword/hybrid; configurable top-k | 4 | pgvector HNSW + Postgres FTS + RRF | TODO |
-| REQ-011 | Access filters applied before retrieval | 4 | filter inside the SQL `WHERE` | TODO |
-| REQ-012 | Optional reranking, transparent configuration, fallback | 4 | `RERANK_PROVIDER`, `rerank_fallback` flag in run metadata | TODO |
-| REQ-013 | Passages returned with title, page, section, score, source link | 4 | `/chat/query` `passages[]` | TODO |
+| REQ-009 | Embeddings through a provider adapter; local/mock mode for tests | 4 | `app/embeddings.py`: `HashEmbedder` (default, offline, used by tests/CI) and `VoyageEmbedder` (optional, not exercised without a key); used for indexing and for queries in `app/retrieval.py` | DONE |
+| REQ-010 | Vector similarity search; optional keyword/hybrid; configurable top-k | 4 | `app/retrieval.py`: pgvector cosine (HNSW, `hnsw.iterative_scan=strict_order`) + Postgres FTS (`ts_rank_cd`, sanitised OR tsquery) fused with RRF (k=60); `top_k` per request (1–20) or `DEFAULT_TOP_K`; `tests/test_chat.py`, `tests/test_answering.py::test_keyword_query_has_no_user_operators` | DONE |
+| REQ-011 | Access filters applied before retrieval | 4 | Workspace, index config, `active`, access levels and `deleted_at` are in the `WHERE` of both queries (`app/retrieval.py::_base_filter`); `tests/test_chat.py::test_reader_never_retrieves_editor_only_document`, `::test_admins_only_document_hidden_from_editor`, `::test_identical_text_in_other_workspace_never_leaks` | DONE |
+| REQ-012 | Optional reranking, transparent configuration, fallback | 4 | `app/rerank.py` (`none` default, `voyage` optional); failure → fused order with `rerank_fallback=true` stored on the message and returned in `run`; `tests/test_answering.py::test_voyage_reranker_reorders_and_falls_back` (fake client). Live Voyage rerank not verified (no key) | DONE |
+| REQ-013 | Passages returned with title, page, section, score, source link | 4 | `/chat/query` `passages[]`: id, document title/id/version, page, section, offsets, text, vector/keyword/fused/rerank scores, flags. Source link UI in Phase 5 | DONE |
 
 ## C. Grounded answer experience
 
 | ID | Requirement | Phase | Plan / Evidence | Status |
 |---|---|---|---|---|
-| REQ-014 | Answer from retrieved context only; abstain when evidence is insufficient | 4 | score threshold + grounding validator | TODO |
-| REQ-015 | Every factual claim cited to document and page/section | 4 | claims schema with `passage_ids` | TODO |
+| REQ-014 | Answer from retrieved context only; abstain when evidence is insufficient | 4 | Evidence gate (`MIN_RETRIEVAL_SCORE` on best cosine) + answerer abstention + grounding validator (`app/answering/grounding.py`); reasons `no_passages`/`low_retrieval_score`/`model_abstained`/`no_supported_claims`; `tests/test_chat.py::test_unanswerable_questions_abstain`, `::test_invented_claims_are_dropped_and_answer_abstains` | DONE |
+| REQ-015 | Every factual claim cited to document and page/section | 4 | Claims carry passage ids; validator maps each to a citation with document, page, section and exact page offsets; `tests/test_chat.py::test_answer_has_citations_that_point_into_the_page` | DONE |
 | REQ-016 | Clicking a citation opens the source location | 5 | source viewer with highlight | TODO |
 | REQ-017 | Retrieved passages shown separately and inspectable | 5 | passages panel | TODO |
-| REQ-018 | Conversation history and follow-up questions | 4–5 | conversations/messages; previous question joins the retrieval query | TODO |
-| REQ-019 | Feedback and report-answer action | 4–5 | `/feedback` kind `feedback`/`report` | TODO |
-| REQ-020 | Prompt-injection defence: documents cannot override policy or invoke tools | 4 | security.md T3; injection fixtures | TODO |
+| REQ-018 | Conversation history and follow-up questions | 4–5 | `conversations`/`messages`, `GET/DELETE /conversations[/{id}]`; follow-ups retrieve with the previous question (`run.follow_up`); `tests/test_chat.py::test_conversation_history_and_ownership`, `::test_follow_up_question_uses_previous_question_for_retrieval`. UI in Phase 5 | PARTIAL |
+| REQ-019 | Feedback and report-answer action | 4–5 | `POST /feedback` (`feedback`/`report`, audited), `GET /feedback`, `PATCH /feedback/{id}` (admin); `tests/test_chat.py::test_feedback_and_review_queue`. UI in Phase 5 | PARTIAL |
+| REQ-020 | Prompt-injection defence: documents cannot override policy or invoke tools | 4 | No tools; passages escaped inside `<passage>` delimiters; system policy treats documents as data; JSON-schema output; grounding validator; injection detector flags passages and the extractive answerer never quotes flagged sentences; `tests/test_chat.py::test_planted_injection_does_not_change_the_answer`, `::test_question_that_targets_the_injection_is_not_obeyed`, `tests/test_answering.py::test_rendered_passages_cannot_close_or_forge_delimiters` | DONE |
 | REQ-021 | Answers labelled as generated, with model/provider shown | 5 | answer header with provider/model | TODO |
 
 ## D. Admin and evaluation
@@ -61,19 +61,19 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 | REQ-031 | Chunks carry document, version, page/section, access scope, text, vector; vector + filter indexes | 2 | `chunks`: document/version/page/section/offsets/access_level/text/`vector(512)`/generated `tsvector`; indexes HNSW cosine, GIN, partial btree filter; `tests/test_platform.py::test_migration_creates_pgvector_and_indexes` | DONE |
 | REQ-032 | Checksum and parser/chunker/embedding versions retained | 2–3 | `document_versions.sha256`, `parser`, `parser_version`; `index_configs.chunker_version`, `embedding_provider`, `embedding_model`, `embedding_dim` | DONE |
 | REQ-033 | POST/GET /documents, POST /documents/{id}/reindex | 3 | `app/api/documents.py`; `tests/test_ingestion.py` | DONE |
-| REQ-034 | POST /chat/query with answer, citations, passages, abstention reason, run metadata | 4 | api.md | TODO |
-| REQ-035 | GET /documents/{id}/pages/{page}, POST /feedback, POST /evaluations/run | 4–6 | api.md | TODO |
+| REQ-034 | POST /chat/query with answer, citations, passages, abstention reason, run metadata | 4 | `app/api/chat.py::chat_query` → `{status, reason, answer, claims, citations, passages, run, conversation_id, message_id}` | DONE |
+| REQ-035 | GET /documents/{id}/pages/{page}, POST /feedback, POST /evaluations/run | 4–6 | Pages (Phase 3) and `POST /feedback` done; `POST /evaluations/run` in Phase 6 | PARTIAL |
 | REQ-036 | OpenAPI docs, health/readiness, background ingestion jobs | 2–3 | `/docs`, `/health`, `/ready` (DB + pgvector + storage), Postgres `SKIP LOCKED` worker `app/ingest/worker.py` + `python -m app.cli worker`; `tests/test_platform.py::test_health_and_ready`, `tests/test_ingestion.py` | DONE |
 
 ## Security, reliability and responsible use
 
 | ID | Requirement | Phase | Plan / Evidence | Status |
 |---|---|---|---|---|
-| REQ-037 | Workspace authorization before retrieval; explicit cross-tenant leakage tests | 4/6 | security.md T1–T2 | TODO |
+| REQ-037 | Workspace authorization before retrieval; explicit cross-tenant leakage tests | 4/6 | Retrieval filter in SQL + 404 for foreign conversations/feedback/messages; `tests/test_chat.py::test_identical_text_in_other_workspace_never_leaks`. Full endpoint sweep in Phase 6 | PARTIAL |
 | REQ-038 | Upload validation, malware-scan integration point, size limits, safe parsers | 3 | Size cap, magic bytes, ZIP entry/size caps, page/chunk caps, parse time limit, filename metadata only, malware hook `app/ingest/scan.py` (`none`/`clamd`); `tests/test_parsing.py::test_docx_zip_bomb_guards`, `tests/test_ingestion.py::test_filename_is_metadata_only`. clamd path not exercised in CI | DONE |
 | REQ-039 | No API key exposure; log redaction; deletion and retention controls | 2/6 | security.md T7, T11 | TODO |
-| REQ-040 | No tools or external actions in the answer path | 4 | answer adapters have no tools | TODO |
-| REQ-041 | Rate limits on ingestion and chat; token, file, concurrency, cost limits | 4/6 | security.md T8 | TODO |
+| REQ-040 | No tools or external actions in the answer path | 4 | `app/answering/anthropic_answerer.py` sends no `tools`; output is data only; `tests/test_answering.py::test_anthropic_request_shape_and_parse` asserts no tools | DONE |
+| REQ-041 | Rate limits on ingestion and chat; token, file, concurrency, cost limits | 4/6 | Upload/h and chat/min rate limits, max question length, top-k ≤ 20, `ANTHROPIC_MAX_TOKENS`, per-workspace daily token budget checked before each paid call, usage records (`GET /usage`); `tests/test_chat.py::test_question_limits`, `::test_paid_answers_record_usage_and_respect_the_daily_budget`. In-memory limiter (single process) | DONE |
 | REQ-042 | No training on user documents; no false private-deployment claims | 8 | README data-flow section | TODO |
 
 ## Testing and quality gates
@@ -81,10 +81,10 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 | ID | Requirement | Phase | Plan / Evidence | Status |
 |---|---|---|---|---|
 | REQ-043 | Parser tests: each type, empty, corrupt, long, duplicate | `tests/test_parsing.py` (each type, empty, corrupt, long, zip bomb), `tests/test_ingestion.py::test_duplicate_checksum_is_409_with_existing_ids` | DONE |
-| REQ-044 | Retrieval tests with known relevant chunks and access filters | 4 | | TODO |
-| REQ-045 | Citation mapping tests | 4 | | TODO |
-| REQ-046 | Hallucination guard (abstention) tests | 4 | | TODO |
-| REQ-047 | Prompt-injection test documents | 4 | | TODO |
+| REQ-044 | Retrieval tests with known relevant chunks and access filters | `tests/test_chat.py` (known relevant chunks for pack questions; workspace and role filters) | DONE |
+| REQ-045 | Citation mapping tests | `tests/test_chat.py::test_answer_has_citations_that_point_into_the_page`, `tests/test_answering.py::test_grounding_keeps_supported_claim_with_exact_offsets` | DONE |
+| REQ-046 | Hallucination guard (abstention) tests | `tests/test_chat.py::test_unanswerable_questions_abstain`, `::test_invented_claims_are_dropped_and_answer_abstains`, `tests/test_answering.py::test_grounding_drops_unsupported_claims` | DONE |
+| REQ-047 | Prompt-injection test documents | `sample_data/knowledge_pack/vendor-onboarding-notes.md` (planted instructions); `tests/test_chat.py::test_planted_injection_does_not_change_the_answer`, `tests/test_answering.py::test_injection_detector_flags` | DONE |
 | REQ-048 | E2E upload → index → query → citation click → delete/re-index | 5 | | TODO |
 
 ## Definition of Done and common standards
