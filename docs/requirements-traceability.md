@@ -33,19 +33,19 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 |---|---|---|---|---|
 | REQ-014 | Answer from retrieved context only; abstain when evidence is insufficient | 4 | Evidence gate (`MIN_RETRIEVAL_SCORE` on best cosine) + answerer abstention + grounding validator (`app/answering/grounding.py`); reasons `no_passages`/`low_retrieval_score`/`model_abstained`/`no_supported_claims`; `tests/test_chat.py::test_unanswerable_questions_abstain`, `::test_invented_claims_are_dropped_and_answer_abstains` | DONE |
 | REQ-015 | Every factual claim cited to document and page/section | 4 | Claims carry passage ids; validator maps each to a citation with document, page, section and exact page offsets; `tests/test_chat.py::test_answer_has_citations_that_point_into_the_page` | DONE |
-| REQ-016 | Clicking a citation opens the source location | 5 | source viewer with highlight | TODO |
-| REQ-017 | Retrieved passages shown separately and inspectable | 5 | passages panel | TODO |
-| REQ-018 | Conversation history and follow-up questions | 4–5 | `conversations`/`messages`, `GET/DELETE /conversations[/{id}]`; follow-ups retrieve with the previous question (`run.follow_up`); `tests/test_chat.py::test_conversation_history_and_ownership`, `::test_follow_up_question_uses_previous_question_for_retrieval`. UI in Phase 5 | PARTIAL |
-| REQ-019 | Feedback and report-answer action | 4–5 | `POST /feedback` (`feedback`/`report`, audited), `GET /feedback`, `PATCH /feedback/{id}` (admin); `tests/test_chat.py::test_feedback_and_review_queue`. UI in Phase 5 | PARTIAL |
+| REQ-016 | Clicking a citation opens the source location | 5 | Citation markers link to `/documents/{id}/pages/{page}?version_id=&start=&end=`; `SourcePage.tsx` highlights exactly that range (`<mark>`); vitest `source viewer` tests; E2E `reader: ask → cited answer → open highlighted source` | DONE |
+| REQ-017 | Retrieved passages shown separately and inspectable | 5 | `AskPage.tsx` `PassagesPanel`: every retrieved passage with document, page, section, vector/keyword/fused/rerank scores, instruction-like-text warning, link to source | DONE |
+| REQ-018 | Conversation history and follow-up questions | 4–5 | API: conversations/messages, follow-up retrieval (`run.follow_up`); UI: conversation list, `?c=` history, follow-ups in the same conversation; `tests/test_chat.py`, vitest `hides a stored answer…` | DONE |
+| REQ-019 | Feedback and report-answer action | 4–5 | API `/feedback` + review queue; UI Helpful / Not helpful / Report answer (`AskPage.tsx`) and `FeedbackPage.tsx`; E2E `admin: reported answer reaches the review queue` | DONE |
 | REQ-020 | Prompt-injection defence: documents cannot override policy or invoke tools | 4 | No tools; passages escaped inside `<passage>` delimiters; system policy treats documents as data; JSON-schema output; grounding validator; injection detector flags passages and the extractive answerer never quotes flagged sentences; `tests/test_chat.py::test_planted_injection_does_not_change_the_answer`, `::test_question_that_targets_the_injection_is_not_obeyed`, `tests/test_answering.py::test_rendered_passages_cannot_close_or_forge_delimiters` | DONE |
-| REQ-021 | Answers labelled as generated, with model/provider shown | 5 | answer header with provider/model | TODO |
+| REQ-021 | Answers labelled as generated, with model/provider shown | 5 | Answer header: extractive answers say they are quoted text with no model; generated answers show provider and model id (`AskPage.tsx::AnswerLabel`); vitest `ask` test | DONE |
 
 ## D. Admin and evaluation
 
 | ID | Requirement | Phase | Plan / Evidence | Status |
 |---|---|---|---|---|
-| REQ-022 | Manage workspaces, users, roles | 2/5 | `POST /workspaces` (platform admin), `GET/PATCH /workspace`, `/workspace/members` CRUD (`app/api/workspaces.py`); `tests/test_auth_workspaces.py` (16 tests). Admin UI in Phase 5 | PARTIAL |
-| REQ-023 | Manage documents and indexing jobs from admin UI | 5 | documents + jobs pages | TODO |
+| REQ-022 | Manage workspaces, users, roles | 2/5 | API (`app/api/workspaces.py`, 16 tests) + `WorkspacePage.tsx` (settings, add/remove members, change role). Workspace creation is API-only (platform admin) | DONE |
+| REQ-023 | Manage documents and indexing jobs from admin UI | 5 | `DocumentsPage.tsx` (upload, status polling), `DocumentDetailPage.tsx` (versions, replace, access level, re-index, delete), `JobsPage.tsx`; E2E `editor: upload → indexed → … → delete` | DONE |
 | REQ-024 | Retention settings | 6 | `retention_days`, purge command | TODO |
 | REQ-025 | Curated evaluation set: questions, expected passages, answer points | 2/6 | evaluation.md; `eval/sets/quillmoor-v1.json` | TODO |
 | REQ-026 | Recall@k / Precision@k, citation coverage, human faithfulness, latency, cost | 6 | evaluation.md § Metrics | TODO |
@@ -85,13 +85,13 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 | REQ-045 | Citation mapping tests | `tests/test_chat.py::test_answer_has_citations_that_point_into_the_page`, `tests/test_answering.py::test_grounding_keeps_supported_claim_with_exact_offsets` | DONE |
 | REQ-046 | Hallucination guard (abstention) tests | `tests/test_chat.py::test_unanswerable_questions_abstain`, `::test_invented_claims_are_dropped_and_answer_abstains`, `tests/test_answering.py::test_grounding_drops_unsupported_claims` | DONE |
 | REQ-047 | Prompt-injection test documents | `sample_data/knowledge_pack/vendor-onboarding-notes.md` (planted instructions); `tests/test_chat.py::test_planted_injection_does_not_change_the_answer`, `tests/test_answering.py::test_injection_detector_flags` | DONE |
-| REQ-048 | E2E upload → index → query → citation click → delete/re-index | 5 | | TODO |
+| REQ-048 | E2E upload → index → query → citation click → delete/re-index | `frontend/e2e/knowledge.spec.ts`: upload → ready → answer cites it → re-index → job succeeded → delete → abstains; citation click → highlighted source; reader access; mobile. 4/4 passed locally (real API + worker + Postgres/pgvector) | DONE |
 
 ## Definition of Done and common standards
 
 | ID | Requirement | Phase | Plan / Evidence | Status |
 |---|---|---|---|---|
-| REQ-049 | Sample knowledge pack, upload and ask | 2/5 | Knowledge pack `sample_data/knowledge_pack/` (CC BY 4.0, reproducible builder `scripts/build_knowledge_pack.py`, `tests/test_knowledge_pack.py`); seeded by `python -m app.cli seed`. Asking questions comes in Phase 4 | PARTIAL |
+| REQ-049 | Sample knowledge pack, upload and ask | 2/5 | Knowledge pack seeded by `python -m app.cli seed` (7 files indexed, scanned memo `needs_ocr`); E2E asks questions on it | DONE |
 | REQ-050 | Evaluation report reproducible from versioned set + config | 7 | `docs/evaluation-report.md` | TODO |
 | REQ-051 | Mock mode: CI without paid LLM or embedding keys | 4/7 | `hash` + `extractive` defaults | TODO |
 | REQ-052 | README: ingestion, chunking, retrieval, evaluation, cost controls, limitations | 8 | | TODO |
