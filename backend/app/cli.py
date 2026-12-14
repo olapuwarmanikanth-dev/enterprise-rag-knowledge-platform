@@ -4,6 +4,8 @@ Usage (from backend/):
     python -m app.cli migrate
     python -m app.cli seed
     python -m app.cli reset-db --yes
+    python -m app.cli worker            # run the ingestion worker until Ctrl+C
+    python -m app.cli worker --drain    # process queued jobs, then exit
 """
 
 from __future__ import annotations
@@ -37,6 +39,24 @@ def cmd_reset_db(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_worker(args: argparse.Namespace) -> int:
+    import contextlib
+
+    from app.core.config import get_settings
+    from app.core.logging import configure_logging
+    from app.db.session import get_sessionmaker
+    from app.ingest.worker import drain, run_worker
+
+    configure_logging(get_settings().log_level)
+    maker = get_sessionmaker()
+    if args.drain:
+        print(f"processed {drain(maker)} ingestion job(s)")
+        return 0
+    with contextlib.suppress(KeyboardInterrupt):
+        run_worker(maker)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -45,6 +65,9 @@ def build_parser() -> argparse.ArgumentParser:
     reset = sub.add_parser("reset-db", help="drop all data, migrate, seed")
     reset.add_argument("--yes", action="store_true")
     reset.set_defaults(fn=cmd_reset_db)
+    worker = sub.add_parser("worker", help="run the ingestion worker")
+    worker.add_argument("--drain", action="store_true", help="process queued jobs, then exit")
+    worker.set_defaults(fn=cmd_worker)
     return parser
 
 

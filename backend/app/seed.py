@@ -21,8 +21,10 @@ from sqlalchemy.orm import Session
 from alembic import command
 from app.core.config import BACKEND_DIR, get_settings
 from app.core.security import hash_password
-from app.db.models import Membership, User, Workspace
+from app.db.models import Document, Membership, User, Workspace
 from app.db.session import get_engine, get_sessionmaker
+from app.ingest import service as ingest
+from app.ingest.worker import drain
 from app.services.workspaces import create_workspace
 
 logger = logging.getLogger(__name__)
@@ -38,6 +40,23 @@ DEMO_USERS = [
     ("reader@demo.local", "Demo Reader", False, {"quillmoor": "reader"}),
     ("admin@tidewater.local", "Tidewater Admin", False, {"tidewater": "admin"}),
 ]
+
+
+PACK_DIR = BACKEND_DIR.parent / "sample_data" / "knowledge_pack"
+# file, title, access level (one admins_only file shows role filtering)
+PACK_FILES = [
+    ("employee-handbook.md", "Employee Handbook", "all_members"),
+    ("it-security-policy.pdf", "IT Security Policy", "all_members"),
+    ("travel-and-expenses.docx", "Travel and Expenses Policy", "all_members"),
+    ("product-faq.txt", "Product FAQ", "all_members"),
+    ("spare-parts-pricelist.csv", "Spare Parts Price List", "editors_and_admins"),
+    ("vendor-onboarding-notes.md", "Vendor Onboarding Notes", "all_members"),
+    ("scanned-memo.pdf", "Warehouse Memo (scanned)", "all_members"),
+]
+TIDEWATER_NOTE = (
+    b"# Tidewater sandbox note\n\nFictional. The Tidewater office closes at 16:00 on Fridays. "
+    b"This text must never appear in answers for the Quillmoor workspace.\n"
+)
 
 
 def alembic_config(database_url: str | None = None) -> Config:
@@ -87,6 +106,48 @@ def seed_base(db: Session, password: str) -> dict[str, Workspace]:
     return workspaces
 
 
+def seed_documents(db: Session, workspaces: dict[str, Workspace]) -> int:
+    """Queue the knowledge pack (and one Tidewater note) once; returns jobs queued."""
+    admin = db.scalar(select(User).where(User.email == DEMO_USERS[0][0]))
+    tide_admin = db.scalar(select(User).where(User.email == "admin@tidewater.local"))
+    assert admin is not None and tide_admin is not None
+    queued = 0
+    plan = [
+        (workspaces["quillmoor"], admin.id, name, (PACK_DIR / name).read_bytes(), title, level)
+        for name, title, level in PACK_FILES
+    ]
+    plan.append(
+        (
+            workspaces["tidewater"],
+            tide_admin.id,
+            "tidewater-note.md",
+            TIDEWATER_NOTE,
+            "Tidewater Note",
+            "all_members",
+        )
+    )
+    for ws, user_id, name, data, title, level in plan:
+        exists = db.scalar(
+            select(Document.id).where(
+                Document.workspace_id == ws.id,
+                Document.title == title,
+                Document.deleted_at.is_(None),
+            )
+        )
+        if exists is not None:
+            continue
+        ingest.upload_document(
+            db,
+            workspace_id=ws.id,
+            user_id=user_id,
+            upload=ingest.Upload(filename=name, data=data),
+            title=title,
+            access_level=level,
+        )
+        queued += 1
+    return queued
+
+
 def _password(explicit: str | None) -> str:
     configured = get_settings().demo_password
     password = explicit or (configured.get_secret_value() if configured else None)
@@ -96,11 +157,17 @@ def _password(explicit: str | None) -> str:
 
 
 def seed_all(demo_password: str | None = None) -> None:
-    with get_sessionmaker()() as db:
-        seed_base(db, _password(demo_password))
+    maker = get_sessionmaker()
+    with maker() as db:
+        workspaces = seed_base(db, _password(demo_password))
+        queued = seed_documents(db, workspaces)
         db.commit()
+    processed = drain(maker)  # index now, so the demo works without a running worker
     logger.info("seed complete")
-    print("seed complete: 2 workspaces, 4 demo users")
+    print(
+        f"seed complete: 2 workspaces, 4 demo users, {queued} document(s) queued, "
+        f"{processed} ingestion job(s) processed"
+    )
 
 
 def reset_database() -> None:

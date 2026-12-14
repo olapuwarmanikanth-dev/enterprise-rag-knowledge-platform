@@ -8,20 +8,20 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 
 | ID | Requirement | Phase | Plan / Evidence | Status |
 |---|---|---|---|---|
-| REQ-001 | Upload PDF, DOCX, TXT, Markdown, CSV with size/type limits | 3 | document-model.md § Supported files | TODO |
-| REQ-002 | Clearly report unsupported and scanned documents | 3 | status `needs_ocr` / rejection reasons | TODO |
-| REQ-003 | Extract text, preserve page/section metadata, normalise whitespace | 3 | document-model.md § Normalisation | TODO |
-| REQ-004 | Record source document version and checksum | 2–3 | `document_versions.sha256`, `version_no` | TODO |
-| REQ-005 | Configurable chunk size and overlap; keep page, heading and source offsets | 3 | `index_configs`, chunker `sections-v1` | TODO |
-| REQ-006 | Re-index, delete, replace, ingestion status | 3 | API `/reindex`, `/versions`, `DELETE`, `/ingestion-jobs` | TODO |
-| REQ-007 | Avoid duplicate ingestion by checksum | 3 | 409 on same SHA-256 in a workspace | TODO |
-| REQ-008 | OCR as an optional separately configured feature; never pretend OCR happened | 3 | `OCR_PROVIDER=none` slot; scanned PDFs → `needs_ocr`. A real OCR engine is not planned for v1 | TODO (engine: NOT IMPLEMENTED by design) |
+| REQ-001 | Upload PDF, DOCX, TXT, Markdown, CSV with size/type limits | 3 | `app/parsing/__init__.py` (`detect_type`: extension + magic bytes, UTF-8 check), `MAX_UPLOAD_MB` read cap in `app/api/documents.py` (413); `tests/test_parsing.py::test_detect_type_rejects_with_clear_reason`, `tests/test_ingestion.py::test_every_supported_type_is_indexed`, `::test_size_limit` | DONE |
+| REQ-002 | Clearly report unsupported and scanned documents | 3 | Unsupported → 422 with a reason; scanned PDF → version status `needs_ocr` with reason, no chunks (`app/ingest/worker.py`); `tests/test_ingestion.py::test_scanned_pdf_is_reported_not_indexed`, `::test_invalid_uploads_are_rejected_before_storage` | DONE |
+| REQ-003 | Extract text, preserve page/section metadata, normalise whitespace | 3 | `app/parsing/__init__.py` (`normalise`, per-type parsers with sections); pages stored in `document_pages`; `tests/test_parsing.py` (19 tests incl. `test_section_offsets_match_text_for_every_bundled_file`) | DONE |
+| REQ-004 | Record source document version and checksum | 2–3 | `document_versions.sha256`, `version_no`, `storage_key` (`app/ingest/service.py::_new_version`) | DONE |
+| REQ-005 | Configurable chunk size and overlap; keep page, heading and source offsets | 3 | `app/chunking.py` (`sections-v1`), size/overlap from `index_configs`; `tests/test_chunking_embeddings.py` (offsets exact, overlap, boundaries, determinism) | DONE |
+| REQ-006 | Re-index, delete, replace, ingestion status | 3 | `POST /documents/{id}/reindex`, `POST /documents/{id}/versions`, `DELETE /documents/{id}`, `GET /ingestion-jobs` (`app/api/documents.py`); `tests/test_ingestion.py::test_replace_supersedes_and_only_new_version_is_searchable`, `::test_reindex_uses_new_active_configuration`, `::test_delete_removes_chunks_pages_and_file` | DONE |
+| REQ-007 | Avoid duplicate ingestion by checksum | 3 | Partial unique index `uq_document_versions_workspace_sha256_live` + 409 with existing ids; `tests/test_ingestion.py::test_duplicate_checksum_is_409_with_existing_ids` | DONE |
+| REQ-008 | OCR as an optional separately configured feature; never pretend OCR happened | 3 | `OCR_PROVIDER=none` setting; scanned PDFs → `needs_ocr` with "OCR is not configured" (`app/parsing/__init__.py::parse_pdf`). No OCR engine is shipped | PARTIAL (engine: NOT IMPLEMENTED by design) |
 
 ## B. Retrieval
 
 | ID | Requirement | Phase | Plan / Evidence | Status |
 |---|---|---|---|---|
-| REQ-009 | Embeddings through a provider adapter; local/mock mode for tests | 4 | `hash` (default) and `voyage` embedders | TODO |
+| REQ-009 | Embeddings through a provider adapter; local/mock mode for tests | 4 | `app/embeddings.py`: `HashEmbedder` (default, offline) and `VoyageEmbedder` (optional); `tests/test_chunking_embeddings.py`. Retrieval use comes in Phase 4 | PARTIAL |
 | REQ-010 | Vector similarity search; optional keyword/hybrid; configurable top-k | 4 | pgvector HNSW + Postgres FTS + RRF | TODO |
 | REQ-011 | Access filters applied before retrieval | 4 | filter inside the SQL `WHERE` | TODO |
 | REQ-012 | Optional reranking, transparent configuration, fallback | 4 | `RERANK_PROVIDER`, `rerank_fallback` flag in run metadata | TODO |
@@ -44,7 +44,7 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 
 | ID | Requirement | Phase | Plan / Evidence | Status |
 |---|---|---|---|---|
-| REQ-022 | Manage workspaces, users, roles | 2/5 | `/workspaces`, `/members` | TODO |
+| REQ-022 | Manage workspaces, users, roles | 2/5 | `POST /workspaces` (platform admin), `GET/PATCH /workspace`, `/workspace/members` CRUD (`app/api/workspaces.py`); `tests/test_auth_workspaces.py` (16 tests). Admin UI in Phase 5 | PARTIAL |
 | REQ-023 | Manage documents and indexing jobs from admin UI | 5 | documents + jobs pages | TODO |
 | REQ-024 | Retention settings | 6 | `retention_days`, purge command | TODO |
 | REQ-025 | Curated evaluation set: questions, expected passages, answer points | 2/6 | evaluation.md; `eval/sets/quillmoor-v1.json` | TODO |
@@ -57,20 +57,20 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 
 | ID | Requirement | Phase | Plan / Evidence | Status |
 |---|---|---|---|---|
-| REQ-030 | Tables: users … evaluation_runs as listed in the blueprint | 2 | data-model.md | TODO |
-| REQ-031 | Chunks carry document, version, page/section, access scope, text, vector; vector + filter indexes | 2 | `chunks` HNSW + GIN + btree | TODO |
-| REQ-032 | Checksum and parser/chunker/embedding versions retained | 2–3 | `document_versions.parser_version`, `index_configs` | TODO |
-| REQ-033 | POST/GET /documents, POST /documents/{id}/reindex | 3 | api.md | TODO |
+| REQ-030 | Tables: users … evaluation_runs as listed in the blueprint | 2 | `app/db/models.py` (all blueprint tables + document_pages, index_configs, retrieval_results, evaluation_results, usage_records, audit_events), `alembic/versions/0001_initial_schema.py`; `tests/test_platform.py` | DONE |
+| REQ-031 | Chunks carry document, version, page/section, access scope, text, vector; vector + filter indexes | 2 | `chunks`: document/version/page/section/offsets/access_level/text/`vector(512)`/generated `tsvector`; indexes HNSW cosine, GIN, partial btree filter; `tests/test_platform.py::test_migration_creates_pgvector_and_indexes` | DONE |
+| REQ-032 | Checksum and parser/chunker/embedding versions retained | 2–3 | `document_versions.sha256`, `parser`, `parser_version`; `index_configs.chunker_version`, `embedding_provider`, `embedding_model`, `embedding_dim` | DONE |
+| REQ-033 | POST/GET /documents, POST /documents/{id}/reindex | 3 | `app/api/documents.py`; `tests/test_ingestion.py` | DONE |
 | REQ-034 | POST /chat/query with answer, citations, passages, abstention reason, run metadata | 4 | api.md | TODO |
 | REQ-035 | GET /documents/{id}/pages/{page}, POST /feedback, POST /evaluations/run | 4–6 | api.md | TODO |
-| REQ-036 | OpenAPI docs, health/readiness, background ingestion jobs | 2–3 | `/docs`, `/health`, `/ready`, worker | TODO |
+| REQ-036 | OpenAPI docs, health/readiness, background ingestion jobs | 2–3 | `/docs`, `/health`, `/ready` (DB + pgvector + storage), Postgres `SKIP LOCKED` worker `app/ingest/worker.py` + `python -m app.cli worker`; `tests/test_platform.py::test_health_and_ready`, `tests/test_ingestion.py` | DONE |
 
 ## Security, reliability and responsible use
 
 | ID | Requirement | Phase | Plan / Evidence | Status |
 |---|---|---|---|---|
 | REQ-037 | Workspace authorization before retrieval; explicit cross-tenant leakage tests | 4/6 | security.md T1–T2 | TODO |
-| REQ-038 | Upload validation, malware-scan integration point, size limits, safe parsers | 3 | security.md T5; scan adapters | TODO |
+| REQ-038 | Upload validation, malware-scan integration point, size limits, safe parsers | 3 | Size cap, magic bytes, ZIP entry/size caps, page/chunk caps, parse time limit, filename metadata only, malware hook `app/ingest/scan.py` (`none`/`clamd`); `tests/test_parsing.py::test_docx_zip_bomb_guards`, `tests/test_ingestion.py::test_filename_is_metadata_only`. clamd path not exercised in CI | DONE |
 | REQ-039 | No API key exposure; log redaction; deletion and retention controls | 2/6 | security.md T7, T11 | TODO |
 | REQ-040 | No tools or external actions in the answer path | 4 | answer adapters have no tools | TODO |
 | REQ-041 | Rate limits on ingestion and chat; token, file, concurrency, cost limits | 4/6 | security.md T8 | TODO |
@@ -80,7 +80,7 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 
 | ID | Requirement | Phase | Plan / Evidence | Status |
 |---|---|---|---|---|
-| REQ-043 | Parser tests: each type, empty, corrupt, long, duplicate | 3 | | TODO |
+| REQ-043 | Parser tests: each type, empty, corrupt, long, duplicate | `tests/test_parsing.py` (each type, empty, corrupt, long, zip bomb), `tests/test_ingestion.py::test_duplicate_checksum_is_409_with_existing_ids` | DONE |
 | REQ-044 | Retrieval tests with known relevant chunks and access filters | 4 | | TODO |
 | REQ-045 | Citation mapping tests | 4 | | TODO |
 | REQ-046 | Hallucination guard (abstention) tests | 4 | | TODO |
@@ -91,12 +91,12 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 
 | ID | Requirement | Phase | Plan / Evidence | Status |
 |---|---|---|---|---|
-| REQ-049 | Sample knowledge pack, upload and ask | 2/5 | self-authored pack, CC BY 4.0 | TODO |
+| REQ-049 | Sample knowledge pack, upload and ask | 2/5 | Knowledge pack `sample_data/knowledge_pack/` (CC BY 4.0, reproducible builder `scripts/build_knowledge_pack.py`, `tests/test_knowledge_pack.py`); seeded by `python -m app.cli seed`. Asking questions comes in Phase 4 | PARTIAL |
 | REQ-050 | Evaluation report reproducible from versioned set + config | 7 | `docs/evaluation-report.md` | TODO |
 | REQ-051 | Mock mode: CI without paid LLM or embedding keys | 4/7 | `hash` + `extractive` defaults | TODO |
 | REQ-052 | README: ingestion, chunking, retrieval, evaluation, cost controls, limitations | 8 | | TODO |
 | REQ-053 | CI: lint, types, tests, build, E2E, Docker smoke, secret scan | 7 | | TODO |
-| REQ-054 | Dockerfile, compose, .env.example, migrations, seed, reset | 2/7 | | TODO |
+| REQ-054 | Dockerfile, compose, .env.example, migrations, seed, reset | `backend/.env.example`, Alembic migration, `python -m app.cli migrate|seed|reset-db --yes`. Docker/compose in Phase 7 | PARTIAL |
 | REQ-055 | Screenshots: answer with citations; correct abstention | 8 | | TODO |
 | REQ-056 | Accessible UI states: loading, empty, success, validation error, server error, mobile | 5 | | TODO |
 | REQ-057 | Live deployment (only linked if verified) | 7 | Render + Neon (Neon supports pgvector) | TODO (needs the owner's accounts) |
