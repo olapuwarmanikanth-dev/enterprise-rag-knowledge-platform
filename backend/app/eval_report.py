@@ -60,6 +60,51 @@ def _table(header: list[str], rows: Iterable[list[str]]) -> list[str]:
     return out
 
 
+ANSWER_METRICS = (
+    "answer_point_coverage",
+    "correct_abstention_rate",
+    "false_abstention_rate",
+    "citation_validity",
+)
+
+
+def _grid_notes(runs: list[EvaluationRun]) -> list[str]:
+    """State plainly when the grid does not separate configurations."""
+    if len(runs) < 2:
+        return []
+    notes: list[str] = [""]
+    recalls = {(r.metrics or {}).get("recall_at_k") for r in runs}
+    if recalls == {1.0}:
+        notes.append(
+            "* Recall@k is 100% in every cell, including k = 3: the pack is small, so every "
+            "evidence passage ranks in the top 3 whatever the chunking. On this set the grid "
+            "does not discriminate between configurations; a larger corpus is needed for that."
+        )
+    same = [
+        name for name in ANSWER_METRICS if len({(r.metrics or {}).get(name) for r in runs}) == 1
+    ]
+    if same:
+        notes.append(
+            "* Identical in every cell: "
+            + ", ".join(name.replace("_", " ") for name in same)
+            + ". The extractive answer depends on the top passages, which do not change here."
+        )
+    by_mrr = sorted(runs, key=lambda r: ((r.metrics or {}).get("mrr") or 0.0, r.id))
+    lo, hi = by_mrr[0], by_mrr[-1]
+    lo_m, hi_m = (lo.metrics or {}).get("mrr") or 0.0, (hi.metrics or {}).get("mrr") or 0.0
+    if hi_m > lo_m:
+        n = (hi.metrics or {}).get("answerable_cases") or 0
+        notes.append(
+            f"* MRR ranges from {lo_m:.3f} (run {lo.id}) to {hi_m:.3f} (run {hi.id}); over {n} "
+            f"answerable cases that is a total reciprocal-rank difference of "
+            f"{(hi_m - lo_m) * n:.1f}, i.e. roughly one case whose first relevant passage "
+            "ranks one or two places lower."
+            if (hi_m - lo_m) * n < 1.5
+            else f"* MRR ranges from {lo_m:.3f} (run {lo.id}) to {hi_m:.3f} (run {hi.id})."
+        )
+    return notes
+
+
 def render_report(db: Session, workspace_slug: str, set_version: str) -> str:
     ws = db.scalar(select(Workspace).where(Workspace.slug == workspace_slug))
     if ws is None:
@@ -171,6 +216,7 @@ def render_report(db: Session, workspace_slug: str, set_version: str) -> str:
             ]
         )
     lines += _table(header, rows) if rows else ["No succeeded runs stored yet."]
+    lines += _grid_notes([run for _, run in ordered])
     lines += [
         "",
         "Precision@k is relevant passages / k, so it is low by design when a question has one "
@@ -244,10 +290,60 @@ def _detail(db: Session, run: EvaluationRun) -> list[str]:
             for r, c in failing
         ),
     )
+    lines += ["", f"{len(failing)} of {len(pairs)} cases did not fully pass:", ""]
+    lines += [f"* {text}: {n}" for text, n in failure_kinds(failing) if n]
     lines += [
         "",
-        f"{len(failing)} of {len(pairs)} cases did not fully pass. Most are paraphrases that "
-        "share few words with the source (hash embeddings are lexical), so retrieval falls under "
-        "the score gate and the system abstains; abstaining is the intended failure mode.",
+        "Wrong abstentions with the evidence retrieved come from the extractive answerer: it "
+        "only quotes a sentence that shares enough words with the question, so a paraphrased "
+        "question can retrieve the right passage and still get no answer. That is the cautious "
+        "failure mode by design; an LLM answerer would be expected to do better here, but that "
+        "has not been measured.",
     ]
     return lines
+
+
+def failure_kinds(failing: list[tuple[EvaluationResult, EvaluationCase]]) -> list[tuple[str, int]]:
+    def count(pred: Any) -> int:
+        return sum(1 for r, c in failing if pred(r, c))
+
+    return [
+        (
+            "answerable, abstained although all evidence was retrieved",
+            count(
+                lambda r, c: c.answerable and r.answer_status != "answered" and r.recall_at_k == 1
+            ),
+        ),
+        (
+            "answerable, abstained and evidence missing from the top k",
+            count(
+                lambda r, c: c.answerable and r.answer_status != "answered" and r.recall_at_k != 1
+            ),
+        ),
+        (
+            "answered, but not every answer point stated",
+            count(
+                lambda r, c: (
+                    c.answerable
+                    and r.answer_status == "answered"
+                    and r.answer_point_hits < r.answer_points_total
+                )
+            ),
+        ),
+        (
+            "answered, evidence missing from the top k",
+            count(
+                lambda r, c: (
+                    c.answerable
+                    and r.answer_status == "answered"
+                    and r.answer_point_hits == r.answer_points_total
+                    and r.recall_at_k != 1
+                )
+            ),
+        ),
+        (
+            "unanswerable, but answered from a nearby passage",
+            count(lambda r, c: not c.answerable and r.answer_status == "answered"),
+        ),
+        ("forbidden phrase in the answer", count(lambda r, c: bool(r.forbidden_hits))),
+    ]

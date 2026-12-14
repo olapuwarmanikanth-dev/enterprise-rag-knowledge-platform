@@ -49,9 +49,9 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 | REQ-024 | Retention settings | 6 | Per-workspace `retention_days` (fallback `RETENTION_DAYS`); `app/services/retention.py::purge_conversations` run hourly by the worker and by `python -m app.cli purge`; audit event with count only; `tests/test_evaluation.py::test_retention_purges_only_expired_conversations` | DONE |
 | REQ-025 | Curated evaluation set: questions, expected passages, answer points | 2/6 | `eval/sets/quillmoor-v1.json` (47 cases, 7 categories, expected evidence, answer points, forbidden phrases); evaluation.md; `tests/test_evaluation.py::test_every_evidence_phrase_is_on_its_page` | DONE |
 | REQ-026 | Recall@k / Precision@k, citation coverage, human faithfulness, latency, cost | 6 | `app/evaluation.py::score_case`, `aggregate` (recall@k, precision@k, MRR, abstention, citation validity, answer-point coverage, injection violations, latency p50/p95, tokens, human faithfulness counts); Evaluation page review; `tests/test_evaluation.py`. Cost only from usage records when a paid provider is used | DONE |
-| REQ-027 | Compare chunk sizes, embedding models, top-k, reranker; store experiment config | 6–7 | `POST /index-configs` (chunk size/overlap) indexes next to the live config; runs store config, top-k, reranker, answer provider, git SHA; `tests/test_evaluation.py::test_experiment_index_config_is_built_and_used`. Grid report in Phase 7 | PARTIAL |
-| REQ-028 | Feedback review and failure examples | 5–7 | feedback review page; failures section in the evaluation report | TODO |
-| REQ-029 | No metric without a reproducible evaluation set | 7 | report generated from stored runs with git SHA | TODO |
+| REQ-027 | Compare chunk sizes, embedding models, top-k, reranker; store experiment config | 6–7 | `POST /index-configs` + `python -m app.cli eval-grid` (chunk 400/800/1200 × overlap 0/15% × top-k 3/5/8); runs store config, top-k, reranker, answerer, gate, git SHA; grid in `docs/evaluation-report.md`. Embedding model and reranker comparison NOT RUN (needs a paid key) | PARTIAL |
+| REQ-028 | Feedback review and failure examples | 5–7 | Feedback review page (`/feedback`, report → admin queue → audit); 'Cases that did not fully pass' section in `docs/evaluation-report.md`; Evaluation page failure filter | DONE |
+| REQ-029 | No metric without a reproducible evaluation set | 7 | `docs/evaluation-report.md` rendered by `app/eval_report.py` from stored runs only (run id + git SHA per row); `tests/test_evaluation.py::test_evaluation_run_through_the_api` checks the report against the stored run | DONE |
 
 ## Data model and API
 
@@ -74,7 +74,7 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 | REQ-039 | No API key exposure; log redaction; deletion and retention controls | 2/6 | Keys only from env; JSON logs redact bearer tokens, keys, emails, cards, phones; question text logged only with `LOG_CONTENT=true` (still redacted); conversation delete + retention purge; `tests/test_security.py::test_question_and_token_are_not_logged`, `::test_content_logging_is_opt_in_and_still_redacted` | DONE |
 | REQ-040 | No tools or external actions in the answer path | 4 | `app/answering/anthropic_answerer.py` sends no `tools`; output is data only; `tests/test_answering.py::test_anthropic_request_shape_and_parse` asserts no tools | DONE |
 | REQ-041 | Rate limits on ingestion and chat; token, file, concurrency, cost limits | 4/6 | Upload/h and chat/min rate limits, max question length, top-k ≤ 20, `ANTHROPIC_MAX_TOKENS`, per-workspace daily token budget checked before each paid call, usage records (`GET /usage`); `tests/test_chat.py::test_question_limits`, `::test_paid_answers_record_usage_and_respect_the_daily_budget`. In-memory limiter (single process) | DONE |
-| REQ-042 | No training on user documents; no false private-deployment claims | 8 | README data-flow section | TODO |
+| REQ-042 | No training on user documents; no false private-deployment claims | 8 | README § Data flow and privacy: offline by default; with paid providers only question + retrieved passages / chunk text are sent; no training; no private-deployment or compliance claim | DONE |
 
 ## Testing and quality gates
 
@@ -92,12 +92,12 @@ Status values: `TODO`, `PARTIAL`, `DONE`, `BLOCKED`, `NOT IMPLEMENTED`. The Evid
 | ID | Requirement | Phase | Plan / Evidence | Status |
 |---|---|---|---|---|
 | REQ-049 | Sample knowledge pack, upload and ask | 2/5 | Knowledge pack seeded by `python -m app.cli seed` (7 files indexed, scanned memo `needs_ocr`); E2E asks questions on it | DONE |
-| REQ-050 | Evaluation report reproducible from versioned set + config | 7 | `docs/evaluation-report.md` | TODO |
-| REQ-051 | Mock mode: CI without paid LLM or embedding keys | 4/7 | `hash` + `extractive` defaults | TODO |
-| REQ-052 | README: ingestion, chunking, retrieval, evaluation, cost controls, limitations | 8 | | TODO |
-| REQ-053 | CI: lint, types, tests, build, E2E, Docker smoke, secret scan | 7 | | TODO |
-| REQ-054 | Dockerfile, compose, .env.example, migrations, seed, reset | `backend/.env.example`, Alembic migration, `python -m app.cli migrate|seed|reset-db --yes`. Docker/compose in Phase 7 | PARTIAL |
-| REQ-055 | Screenshots: answer with citations; correct abstention | 8 | | TODO |
-| REQ-056 | Accessible UI states: loading, empty, success, validation error, server error, mobile | 5 | | TODO |
+| REQ-050 | Evaluation report reproducible from versioned set + config | 7 | `python -m app.cli eval-grid` + `eval-report`; set file SHA-256 and version in the report header; each row has run id and commit | DONE |
+| REQ-051 | Mock mode: CI without paid LLM or embedding keys | 4/7 | Defaults `EMBEDDING_PROVIDER=hash`, `ANSWER_PROVIDER=extractive`, `RERANK_PROVIDER=none`; CI sets them explicitly and has no API keys; paid adapters tested with fake transports | DONE |
+| REQ-052 | README: ingestion, chunking, retrieval, evaluation, cost controls, limitations | README: what it does (ingestion, chunking, retrieval, answers, abstention, cost controls, retention, evaluation), evaluation results with caveats, architecture, data flow, run, tests, limitations; `docs/case-study.md` | DONE |
+| REQ-053 | CI: lint, types, tests, build, E2E, Docker smoke, secret scan | `.github/workflows/ci.yml`: backend (ruff, mypy, pytest on pgvector, migration round-trip, pack reproducibility), frontend (oxlint, tsc, vitest, build), Playwright E2E, Docker compose smoke (cited answer through nginx), gitleaks. Written and YAML-validated; NOT yet run on GitHub (repo not pushed) | PARTIAL |
+| REQ-054 | Dockerfile, compose, .env.example, migrations, seed, reset | `backend/Dockerfile`, `backend/docker-entrypoint.sh`, `frontend/Dockerfile`, `compose.yaml` (pgvector/pgvector:pg16), `.env.example` + `backend/.env.example`, Alembic 0001–0002, `python -m app.cli migrate|seed|reset-db --yes`. Images NOT built locally (no Docker on the dev machine); verified only once CI runs | PARTIAL |
+| REQ-055 | Screenshots: answer with citations; correct abstention | `docs/screenshots/01-answer-with-citations.png`, `02-source-viewer.png`, `03-abstention.png` (taken by the Playwright suite), shown in the README | DONE |
+| REQ-056 | Accessible UI states: loading, empty, success, validation error, server error, mobile | `components/States.tsx` (Loading, Empty, ErrorState with retry, Notice), field errors with `role=alert`, skip link, labelled controls; vitest (`pages.test.tsx`: validation and server errors), Playwright mobile test + `08-mobile-ask.png` | DONE |
 | REQ-057 | Live deployment (only linked if verified) | 7 | Render + Neon (Neon supports pgvector) | TODO (needs the owner's accounts) |
 | REQ-058 | LICENSE | 1 | `LICENSE` (MIT); knowledge pack CC BY 4.0 | DONE |

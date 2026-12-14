@@ -38,7 +38,7 @@ The set is small and was written by the same person who built the system. It is 
 
 ### How the set was used during development (read before quoting numbers)
 
-After the first runs, the failing cases were inspected and three general fixes were made: PDF soft line-wraps are re-flowed before chunking (parser 1.1), "me"/"my" were added to the hash-embedding stop words, and the extractive answerer's term-overlap rule was relaxed for short questions. None of the fixes mentions a case, but they were chosen by looking at this set, and **there is no held-out set**. Scores on this set are therefore optimistic. Remaining failures (wrong abstentions on paraphrased questions, one unanswerable question answered from a nearby passage) are lexical limits of hash embeddings and were left in place rather than tuned away.
+After the first runs, the failing cases were inspected and three general fixes were made: PDF soft line-wraps are re-flowed before chunking (parser 1.1), "me"/"my" were added to the hash-embedding stop words, and the extractive answerer's term-overlap rule was relaxed for short questions. None of the fixes mentions a case, but they were chosen by looking at this set, and **there is no held-out set**. Scores on this set are therefore optimistic. Remaining failures were left in place rather than tuned away: wrong abstentions on paraphrased questions where the evidence *was* retrieved but the extractive answerer found no sentence sharing enough words with the question, two partly answered two-part questions, and one unanswerable question answered from a nearby passage. See the failure list in [evaluation-report.md](evaluation-report.md).
 
 ## Metrics
 
@@ -66,6 +66,6 @@ Runs ask every case through the normal chat pipeline (`ask(conversation=None)`) 
 
 ## Experiments
 
-An experiment = evaluation set version × index configuration (chunk size, overlap, embedding provider/model) × top-k × reranker × answer provider. The runner builds the index configuration if it does not exist, runs all cases, and stores metrics plus per-case results. `docs/evaluation-report.md` is generated from stored runs (Phase 7) and lists every setting next to its numbers.
+An experiment = evaluation set version × index configuration (chunk size, overlap, embedding provider/model) × top-k × reranker × answer provider. The runner builds the index configuration if it does not exist, runs all cases, and stores metrics plus per-case results. `docs/evaluation-report.md` is generated from stored runs (`python -m app.cli eval-report`) and lists every setting next to its numbers.
 
 Planned grid on the offline defaults: chunk size {400, 800, 1200} × overlap {0, 15 %} × top-k {3, 5, 8}, hash embeddings, no reranker, extractive answers. Real-provider rows are added only if a key is configured, and are marked with the date and model id.
