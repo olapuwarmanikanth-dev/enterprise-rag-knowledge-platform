@@ -1,0 +1,9 @@
+# Extends the default gitleaks rules. The only exception: evaluation case identifiers such as
+# "case_key": "parts-h9-battery-lead" match the generic-api-key rule (the JSON key ends in "key").
+[extend]
+useDefault = true
+
+[allowlist]
+description = "evaluation set case identifiers are not secrets"
+regexTarget = "line"
+regexes = ['''^\s*"case_key": "[a-z0-9-]+",?\s*$''']

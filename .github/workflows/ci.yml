@@ -181,4 +181,4 @@ jobs:
       - name: gitleaks detect (full history)
         run: >-
           docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.24.3
-          detect --source /repo --redact --verbose --exit-code 1
+          detect --source /repo --config /repo/.gitleaks.toml --redact --verbose --exit-code 1

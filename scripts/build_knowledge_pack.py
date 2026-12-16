@@ -118,7 +118,8 @@ def build_travel_docx() -> bytes:
 
 
 def _normalise_zip(data: bytes) -> bytes:
-    """Rewrite a zip with sorted entries and a fixed timestamp so the bytes are stable."""
+    """Rewrite a zip with sorted entries, a fixed timestamp and a fixed creator system, so the
+    bytes do not depend on the OS that builds the file."""
     out = io.BytesIO()
     with (
         zipfile.ZipFile(io.BytesIO(data)) as src,
@@ -132,6 +133,7 @@ def _normalise_zip(data: bytes) -> bytes:
         for name in ordered:
             info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
+            info.create_system = 3  # Unix; the default depends on the OS building the file
             info.external_attr = 0o644 << 16
             dst.writestr(info, src.read(name))
     return out.getvalue()
