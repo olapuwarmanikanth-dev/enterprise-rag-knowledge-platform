@@ -1,6 +1,6 @@
 # Render Blueprint: API + embedded worker (Docker, free plan) and the static frontend.
 # Postgres with pgvector is external (for example Neon's free tier: CREATE EXTENSION vector is
-# run by the first migration). NOT deployed or verified yet.
+# run by the first migration). Live at https://ragkb-web.onrender.com (verified 2026-12-17).
 # Render's free plan has no background workers or persistent disk, so the API container also runs
 # the ingestion worker (EMBEDDED_WORKER=true) and uploaded originals are lost on restart; page
 # text and chunks stay in Postgres, so answers and the source viewer keep working, but a
