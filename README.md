@@ -5,6 +5,8 @@
 ![TypeScript](https://img.shields.io/badge/typescript-strict-blue)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
+**Live demo:** https://ragkb-web.onrender.com — Free plan: the first request after a quiet period can take 30–60 seconds while the service wakes up. Demo credentials are not published; run the project locally (see [Run it](#run-it)) to sign in with your own `DEMO_PASSWORD`.
+
 Question answering over a workspace's own documents. **Every claim in an answer cites the exact passage it came from**, the system **says so when the documents do not contain the answer**, and retrieval and answer quality are measured on a versioned evaluation set, with every number stored next to its configuration and git commit.
 
 > **All documents are fictional.** The sample knowledge pack describes an invented company, "Quillmoor Field Robotics", and is self-authored (CC BY 4.0). The default providers run offline (hash embeddings, an extractive answerer), so the demo, the tests and CI need no API key and send no data anywhere.
@@ -173,7 +175,7 @@ CI (`.github/workflows/ci.yml`) runs all three. It also checks:
 - **No OCR.** Scanned PDFs are reported, not indexed.
 - **The rate limiter is in memory**, so it works for a single API instance only.
 - **No malware scanner runs by default.** The `clamd` hook exists but is not exercised in CI.
-- **Not deployed.** `render.yaml` describes a free-tier deployment (an API with an embedded worker, a static web app, external Postgres with pgvector), but it has not been run. On that plan, uploaded originals would not survive a restart.
+- **Live demo** on Render (free plan) with Neon Postgres + pgvector: https://ragkb-web.onrender.com (an API with an embedded worker, a static web app). Verified 2026-12-17: site loads, API `/ready` reports database, pgvector and storage ok, demo sign-in works. On that plan, uploaded originals do not survive a restart.
 
 ## License
 
