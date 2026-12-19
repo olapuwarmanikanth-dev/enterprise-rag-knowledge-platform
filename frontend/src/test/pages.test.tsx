@@ -397,3 +397,48 @@ describe("evaluation", () => {
     expect(screen.queryByRole("link", { name: "Evaluation" })).toBeNull();
   });
 });
+
+describe("guest demo", () => {
+  const guestMe = { ...me("reader"), is_guest: true };
+
+  it("offers read-only guest access on the sign-in page and shows the read-only banner", async () => {
+    const calls = renderAt("/", null, {
+      "GET /api/v1/auth/guest": { enabled: true },
+      "POST /api/v1/auth/guest": { access_token: "g", token_type: "bearer", expires_in: 1800, workspace_id: 1, role: "reader" },
+      "GET /api/v1/auth/me": guestMe,
+      "GET /api/v1/conversations": { items: [], total: 0 },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Explore as a guest (read-only)" }));
+    expect(await screen.findByRole("note")).toHaveTextContent("Guest demo: read-only");
+    expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/auth/guest"))).toBe(true);
+  });
+
+  it("hides the guest button when the server has guest mode off", async () => {
+    renderAt("/", null, { "GET /api/v1/auth/guest": { enabled: false } });
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /guest/ })).toBeNull();
+  });
+
+  it("keeps an unsaved guest answer on screen without feedback buttons", async () => {
+    sessionStorage.setItem("ragkb.token", "g");
+    const calls = mockApi((call) => {
+      const key = `${call.method} ${call.url.split("?")[0]}`;
+      if (key === "GET /api/v1/auth/me") return { json: guestMe };
+      if (key === "GET /api/v1/conversations") return { json: { items: [], total: 0 } };
+      if (key === "POST /api/v1/chat/query") return { json: { ...answered, conversation_id: 0, message_id: 0 } };
+      return undefined;
+    });
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+    await userEvent.type(await screen.findByLabelText("Question"), "What are the payment terms for vendors?");
+    await userEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect(await screen.findByRole("list", { name: "Answer" })).toHaveTextContent("45 days from the invoice date");
+    expect(screen.queryByRole("button", { name: "Helpful" })).toBeNull();
+    expect(calls.some((c) => c.url.includes("/conversations/0"))).toBe(false);
+  });
+});

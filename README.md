@@ -7,6 +7,8 @@
 
 **Live demo:** https://ragkb-web.onrender.com — Free plan: the first request after a quiet period can take 30–60 seconds while the service wakes up. Demo credentials are not published; run the project locally (see [Run it](#run-it)) to sign in with your own `DEMO_PASSWORD`.
 
+**Guest access:** a read-only guest sign-in ("Explore as a guest", no password, every write refused by the server) is implemented and tested; see [docs/security.md](docs/security.md#read-only-guest-demo). It is switched on with `GUEST_DEMO_ENABLED=true` and is not yet enabled on the live demo above.
+
 Question answering over a workspace's own documents. **Every claim in an answer cites the exact passage it came from**, the system **says so when the documents do not contain the answer**, and retrieval and answer quality are measured on a versioned evaluation set, with every number stored next to its configuration and git commit.
 
 > **All documents are fictional.** The sample knowledge pack describes an invented company, "Quillmoor Field Robotics", and is self-authored (CC BY 4.0). The default providers run offline (hash embeddings, an extractive answerer), so the demo, the tests and CI need no API key and send no data anywhere.
@@ -176,6 +178,22 @@ CI (`.github/workflows/ci.yml`) runs all three. It also checks:
 - **The rate limiter is in memory**, so it works for a single API instance only.
 - **No malware scanner runs by default.** The `clamd` hook exists but is not exercised in CI.
 - **Live demo** on Render (free plan) with Neon Postgres + pgvector: https://ragkb-web.onrender.com (an API with an embedded worker, a static web app). Verified 2026-12-17: site loads, API `/ready` reports database, pgvector and storage ok, demo sign-in works. On that plan, uploaded originals do not survive a restart.
+
+## Troubleshooting
+
+- `pip install` refuses the package: the backend needs Python 3.12 exactly (`requires-python = ">=3.12,<3.13"`).
+- `connection refused` from the API or tests: check that PostgreSQL 16 is running and that `DATABASE_URL` (and `TEST_DATABASE_URL` for tests) point to it. The Docker option starts its own database.
+- `extension "vector" is not available` during `migrate`: install pgvector for your PostgreSQL 16, or use the Docker option (image `pgvector/pgvector:pg16`).
+- `DEMO_PASSWORD is not set (see .env.example)`: seeding needs `DEMO_PASSWORD` in `.env` or the environment.
+- `JWT_SECRET must be a random value of at least 32 characters`: with `APP_ENV=production` the API refuses a short or default secret. Generate one with `python -c "import secrets; print(secrets.token_hex(32))"`.
+- An uploaded document stays `queued`: ingestion runs in the worker (`python -m app.cli worker`).
+- The UI loads but every request fails: the Vite dev server proxies `/api` to `http://localhost:8000`. Start the API first, or set `API_PORT` if it runs on another port.
+
+## Creator
+
+Created and maintained by **Manikanth Olapuwar**: [LinkedIn](https://www.linkedin.com/in/manikanth-olapuwar-6aa813324)
+
+Official repository: https://github.com/olapuwarmanikanth-dev/enterprise-rag-knowledge-platform. © 2026 Manikanth Olapuwar. See the [license](LICENSE) for permitted use and redistribution, and [NOTICE](NOTICE) and [PROVENANCE.md](PROVENANCE.md) for attribution and how to check a copy's origin.
 
 ## License
 

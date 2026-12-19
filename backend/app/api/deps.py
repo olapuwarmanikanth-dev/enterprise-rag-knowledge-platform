@@ -14,11 +14,12 @@ from dataclasses import dataclass
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, HTTPException, Query, status
+from fastapi import Depends, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.security import decode_access_token
 from app.db.models import Membership, User, Workspace
 from app.db.session import get_db
@@ -29,6 +30,11 @@ _bearer = HTTPBearer(auto_error=False)
 
 EDIT_ROLES = ("admin", "editor")
 ADMIN_ROLES = ("admin",)
+
+# A guest token may only read. These are the only writes it may make: asking a question,
+# which is answered but not stored for guests (see api/chat.py).
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+GUEST_WRITES = frozenset({("POST", "/api/v1/chat/query")})
 
 
 @dataclass(frozen=True)
@@ -58,7 +64,13 @@ def _unauthorized() -> HTTPException:
     )
 
 
+def is_guest(request: Request) -> bool:
+    """True when the request was authenticated with a read-only guest token."""
+    return bool(getattr(request.state, "guest", False))
+
+
 def get_current_user(
+    request: Request,
     db: DbSession,
     creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> tuple[User, int]:
@@ -73,6 +85,19 @@ def get_current_user(
     user = db.get(User, user_id)
     if user is None or not user.is_active:
         raise _unauthorized()
+    if payload.get("guest") is True:
+        s = get_settings()
+        # Turning guest mode off, or pointing it at another account, revokes guest tokens.
+        if not s.guest_demo_enabled or user.email.lower() != s.guest_demo_email.lower():
+            raise _unauthorized()
+        if request.method not in SAFE_METHODS and (
+            (request.method, request.url.path) not in GUEST_WRITES
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="The guest demo is read-only. Run the project locally to make changes.",
+            )
+        request.state.guest = True
     return user, workspace_id
 
 
