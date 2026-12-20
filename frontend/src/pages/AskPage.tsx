@@ -263,7 +263,7 @@ function TurnView({ turn }: { turn: Turn }) {
         </Notice>
       )}
       {turn.passages && turn.passages.length > 0 && <PassagesPanel passages={turn.passages} run={turn.run} />}
-      {!turn.redacted && <FeedbackBar messageId={turn.messageId} />}
+      {!turn.redacted && turn.messageId > 0 && <FeedbackBar messageId={turn.messageId} />}
     </article>
   );
 }
@@ -279,6 +279,8 @@ export function AskPage() {
   const [error, setError] = useState<string | null>(null);
   // A conversation just created by a live query: its turns (with passages) are already shown.
   const justCreated = useRef<number | null>(null);
+  // Guest answers are not stored (id 0); give each one a local key.
+  const guestTurn = useRef(0);
   const conversations = useAsync(() => request<List<Conversation>>("/api/v1/conversations?limit=50"), []);
 
   useEffect(() => {
@@ -305,6 +307,12 @@ export function AskPage() {
     setError(null);
     try {
       const r = await post<QueryResult>("/api/v1/chat/query", { question: q, conversation_id: conversationId });
+      if (r.conversation_id === 0) {
+        const turn = { ...fromResult(q, r), messageId: -++guestTurn.current };
+        setShown((prev) => ({ conv: conversationId, turns: [...prev.turns, turn] }));
+        setQuestion("");
+        return;
+      }
       setShown((prev) => ({
         conv: r.conversation_id,
         turns: [...(prev.conv === conversationId ? prev.turns : []), fromResult(q, r)],

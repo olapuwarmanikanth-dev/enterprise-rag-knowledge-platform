@@ -27,7 +27,7 @@ def verify_password(password: str, password_hash: str | None) -> bool:
         return False
 
 
-def create_access_token(user_id: int, workspace_id: int) -> tuple[str, int]:
+def create_access_token(user_id: int, workspace_id: int, *, guest: bool = False) -> tuple[str, int]:
     """The token names the user and the active workspace. The role is *not* trusted from the
     token: it is re-read from the membership on every request, so revocation is immediate."""
     s = get_settings()
@@ -39,6 +39,8 @@ def create_access_token(user_id: int, workspace_id: int) -> tuple[str, int]:
         "iat": now,
         "exp": now + expires,
     }
+    if guest:
+        payload["guest"] = True
     token = jwt.encode(payload, s.jwt_secret.get_secret_value(), algorithm=s.jwt_algorithm)
     return token, int(expires.total_seconds())
 

@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, select
 
-from app.api.deps import CurrentMember, DbSession
+from app.api.deps import CurrentMember, DbSession, is_guest
 from app.api.schemas_auth import (
     LoginIn,
     MeOut,
@@ -26,8 +26,10 @@ def _memberships(db: DbSession, user_id: int) -> list[Membership]:
     )
 
 
-def _token(membership: Membership) -> TokenOut:
-    token, expires_in = create_access_token(membership.user_id, membership.workspace_id)
+def _token(membership: Membership, *, guest: bool = False) -> TokenOut:
+    token, expires_in = create_access_token(
+        membership.user_id, membership.workspace_id, guest=guest
+    )
     return TokenOut(
         access_token=token,
         expires_in=expires_in,
@@ -83,6 +85,48 @@ def login(body: LoginIn, db: DbSession) -> TokenOut:
     return _token(chosen)
 
 
+@router.get("/guest")
+def guest_status() -> dict[str, bool]:
+    """Whether the read-only guest demo is available (the sign-in page shows a button)."""
+    return {"enabled": get_settings().guest_demo_enabled}
+
+
+@router.post(
+    "/guest",
+    response_model=TokenOut,
+    dependencies=[Depends(rate_limit("guest", lambda: get_settings().guest_rate_limit_per_minute))],
+)
+def guest_login(db: DbSession) -> TokenOut:
+    """Sign in as the configured read-only demo member, without a password.
+
+    Refused unless guest mode is on and the account is a plain reader everywhere, so a
+    misconfiguration can never hand out an editor or admin session.
+    """
+    s = get_settings()
+    if not s.guest_demo_enabled:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    unavailable = HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="The guest demo is not available."
+    )
+    user = db.scalar(select(User).where(func.lower(User.email) == s.guest_demo_email.lower()))
+    if user is None or not user.is_active or user.is_platform_admin:
+        raise unavailable
+    memberships = _memberships(db, user.id)
+    if not memberships or any(m.role != "reader" for m in memberships):
+        raise unavailable
+    chosen = memberships[0]
+    audit.record(
+        db,
+        workspace_id=chosen.workspace_id,
+        actor_id=user.id,
+        action="auth.guest_login",
+        entity_type="user",
+        entity_id=user.id,
+    )
+    db.commit()
+    return _token(chosen, guest=True)
+
+
 @router.post("/switch-workspace", response_model=TokenOut)
 def switch_workspace(body: SwitchWorkspaceIn, member: CurrentMember, db: DbSession) -> TokenOut:
     membership = db.scalar(
@@ -106,8 +150,9 @@ def switch_workspace(body: SwitchWorkspaceIn, member: CurrentMember, db: DbSessi
 
 
 @router.get("/me", response_model=MeOut)
-def me(member: CurrentMember, db: DbSession) -> MeOut:
+def me(member: CurrentMember, db: DbSession, request: Request) -> MeOut:
     return MeOut(
+        is_guest=is_guest(request),
         id=member.user.id,
         email=member.user.email,
         full_name=member.user.full_name,

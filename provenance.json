@@ -1,0 +1,10 @@
+{
+  "project_id": "enterprise-rag-knowledge-platform",
+  "name": "Enterprise RAG Knowledge Platform",
+  "creator": "Manikanth Olapuwar",
+  "official_repository": "https://github.com/olapuwarmanikanth-dev/enterprise-rag-knowledge-platform",
+  "version": "0.1.0",
+  "first_published": "2026-12-14",
+  "first_commit": "0ba142f33c03341c20b2767eb4563936f33dafc3",
+  "license": "MIT"
+}

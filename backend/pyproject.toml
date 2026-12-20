@@ -1,6 +1,7 @@
 [project]
 name = "rag-knowledge"
 version = "0.1.0"
+authors = [{ name = "Manikanth Olapuwar" }]
 description = "Enterprise RAG knowledge platform with grounded citations and evaluation (portfolio project)"
 requires-python = ">=3.12,<3.13"
 license = { text = "MIT" }

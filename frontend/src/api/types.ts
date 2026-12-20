@@ -25,6 +25,8 @@ export interface Me {
   workspace_name: string;
   role: Role;
   memberships: Membership[];
+  /** Signed in through the read-only guest demo. */
+  is_guest?: boolean;
 }
 
 export interface List<T> {

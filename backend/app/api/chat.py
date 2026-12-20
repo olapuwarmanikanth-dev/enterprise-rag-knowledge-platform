@@ -5,12 +5,21 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Date, cast, func, select
 
-from app.api.deps import Admin, CurrentMember, DbSession, Member, PageParams, not_found
+from app.api.deps import (
+    Admin,
+    CurrentMember,
+    DbSession,
+    Member,
+    PageParams,
+    is_guest,
+    not_found,
+)
 from app.api.schemas_auth import ListOut
+from app.core.client_ip import client_ip
 from app.core.config import get_settings
 from app.core.ratelimit import limiter
 from app.db.models import (
@@ -53,8 +62,9 @@ class QueryOut(BaseModel):
 
 
 @router.post("/chat/query", response_model=QueryOut)
-def chat_query(body: QueryIn, db: DbSession, member: CurrentMember) -> QueryOut:
+def chat_query(body: QueryIn, db: DbSession, member: CurrentMember, request: Request) -> QueryOut:
     s = get_settings()
+    guest = is_guest(request)
     question = body.question.strip()
     if not question:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "The question is empty.")
@@ -63,7 +73,12 @@ def chat_query(body: QueryIn, db: DbSession, member: CurrentMember) -> QueryOut:
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             f"The question is longer than {s.max_question_chars} characters.",
         )
-    if not limiter.check(f"chat:{member.user_id}", s.chat_per_minute, 60):
+    # Guests share one account, so they are limited per client address instead.
+    if guest:
+        key = f"chat:guest:{client_ip(request, s.trusted_proxy_hops)}"
+    else:
+        key = f"chat:{member.user_id}"
+    if not limiter.check(key, s.chat_per_minute, 60):
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
             "Too many questions, try again in a minute.",
@@ -73,7 +88,7 @@ def chat_query(body: QueryIn, db: DbSession, member: CurrentMember) -> QueryOut:
         db,
         workspace_id=member.workspace_id,
         user_id=member.user_id,
-        conversation_id=body.conversation_id,
+        conversation_id=None if guest else body.conversation_id,
         question=question,
     )
     if conv is None:
@@ -87,8 +102,15 @@ def chat_query(body: QueryIn, db: DbSession, member: CurrentMember) -> QueryOut:
         question=question,
         options=AskOptions(top_k=body.top_k),
     )
-    db.commit()
     assert result.conversation_id is not None and result.message_id is not None
+    if guest:
+        # Answered but not stored: guests share an account and must not see each other's
+        # questions. Id 0 tells the client there is no saved conversation or message.
+        db.rollback()
+        conversation_id, message_id = 0, 0
+    else:
+        db.commit()
+        conversation_id, message_id = result.conversation_id, result.message_id
     return QueryOut(
         status=result.status,
         reason=result.reason,
@@ -97,8 +119,8 @@ def chat_query(body: QueryIn, db: DbSession, member: CurrentMember) -> QueryOut:
         citations=result.citations,
         passages=result.passages,
         run=result.run,
-        conversation_id=result.conversation_id,
-        message_id=result.message_id,
+        conversation_id=conversation_id,
+        message_id=message_id,
     )
 
 

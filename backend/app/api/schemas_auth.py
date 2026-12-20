@@ -44,6 +44,7 @@ class MeOut(BaseModel):
     workspace_name: str
     role: Role
     memberships: list[WorkspaceMembershipOut]
+    is_guest: bool = False
 
 
 class WorkspaceIn(BaseModel):

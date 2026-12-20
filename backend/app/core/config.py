@@ -29,6 +29,15 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = Field(default=30, ge=1, le=24 * 60)
     cors_origins: list[str] = ["http://localhost:5173"]
     login_rate_limit_per_minute: int = Field(default=5, ge=1, le=1000)
+    # Proxies in front of the API that append to X-Forwarded-For (see app/core/client_ip.py).
+    # 0 ignores the header. Set it only to the number of proxies the deployment really has.
+    trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
+
+    # Read-only guest access for a public demo (off by default). The guest signs in as an
+    # existing least-privilege member and can only read, plus ask questions that are not stored.
+    guest_demo_enabled: bool = False
+    guest_demo_email: str = "reader@demo.local"
+    guest_rate_limit_per_minute: int = Field(default=20, ge=1, le=1000)
 
     # Storage: content-addressed, write-once, outside any web root.
     storage_dir: Path = BACKEND_DIR / "data" / "files"

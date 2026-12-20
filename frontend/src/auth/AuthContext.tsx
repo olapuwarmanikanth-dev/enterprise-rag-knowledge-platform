@@ -6,6 +6,7 @@ interface AuthState {
   user: Me | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  guestLogin: () => Promise<void>;
   switchWorkspace: (workspaceId: number) => Promise<void>;
   logout: () => void;
   can: (...roles: Role[]) => boolean;
@@ -41,6 +42,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applyToken],
   );
 
+  const guestLogin = useCallback(async () => applyToken(await post<Token>("/api/v1/auth/guest", {})), [applyToken]);
+
   const switchWorkspace = useCallback(
     async (workspace_id: number) => applyToken(await post<Token>("/api/v1/auth/switch-workspace", { workspace_id })),
     [applyToken],
@@ -51,11 +54,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       loading,
       login,
+      guestLogin,
       switchWorkspace,
       logout,
       can: (...roles) => !!user && roles.includes(user.role),
     }),
-    [user, loading, login, switchWorkspace, logout],
+    [user, loading, login, guestLogin, switchWorkspace, logout],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

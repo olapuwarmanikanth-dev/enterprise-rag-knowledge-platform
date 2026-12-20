@@ -65,7 +65,16 @@ export function Layout() {
         <p className="nav-note">Portfolio demo · fictional sample documents · answers cite their sources</p>
       </nav>
       <main id="main" className="content" tabIndex={-1}>
+        {user?.is_guest && (
+          <p className="guest-banner" role="note">
+            Guest demo: read-only. Questions are answered but not saved. All documents are fictional.
+          </p>
+        )}
         <Outlet key={user?.workspace_id} />
+        <footer className="app-credit">
+          Created and maintained by Manikanth Olapuwar ·{" "}
+          <a href="https://github.com/olapuwarmanikanth-dev/enterprise-rag-knowledge-platform">Source on GitHub</a> · MIT License
+        </footer>
       </main>
     </div>
   );

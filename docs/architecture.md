@@ -76,3 +76,7 @@ Upload → validate (size, extension, magic bytes, per-workspace quota) → SHA-
 ## Runtime limits
 
 Upload size, pages per document, chunks per document, questions per minute, uploads per hour, max question length, max passages sent to the model, max output tokens, per-workspace daily token budget, worker concurrency. All are settings with safe defaults (see `.env.example` once Phase 2 exists).
+
+---
+
+Created and maintained by Manikanth Olapuwar. Official repository: https://github.com/olapuwarmanikanth-dev/enterprise-rag-knowledge-platform. See [NOTICE](../NOTICE).
