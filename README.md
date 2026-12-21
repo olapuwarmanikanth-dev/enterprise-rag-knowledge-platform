@@ -9,6 +9,8 @@
 
 **Guest access:** a read-only guest sign-in (no password, every write refused by the server) is implemented and tested; see [docs/security.md](docs/security.md#read-only-guest-demo). It is switched on with `GUEST_DEMO_ENABLED=true` and is enabled on the live demo above: the sign-in page shows only a demo picker; choose "Guest (read-only)" and press "Enter the demo". The email and password form appears when guest mode is off (for example, a local run), or with `?password=1` on the sign-in page.
 
+**No coding? Customize the Knowledge Assistant in your browser:** [open the chat customizer](https://olapuwarmanikanth-dev.github.io/project-guide/customize/?project=rag-kb) (English, Telugu, Hindi, Tamil, Kannada). Tell it your name, organisation and brand colour, check the plan and download your own copy as a ZIP. It is built inside your browser; nothing is uploaded.
+
 Question answering over a workspace's own documents. **Every claim in an answer cites the exact passage it came from**, the system **says so when the documents do not contain the answer**, and retrieval and answer quality are measured on a versioned evaluation set, with every number stored next to its configuration and git commit.
 
 > **All documents are fictional.** The sample knowledge pack describes an invented company, "Quillmoor Field Robotics", and is self-authored (CC BY 4.0). The default providers run offline (hash embeddings, an extractive answerer), so the demo, the tests and CI need no API key and send no data anywhere.
