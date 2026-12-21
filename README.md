@@ -7,7 +7,7 @@
 
 **Live demo:** https://ragkb-web.onrender.com — Free plan: the first request after a quiet period can take 30–60 seconds while the service wakes up. Demo credentials are not published; run the project locally (see [Run it](#run-it)) to sign in with your own `DEMO_PASSWORD`.
 
-**Guest access:** a read-only guest sign-in ("Explore as a guest", no password, every write refused by the server) is implemented and tested; see [docs/security.md](docs/security.md#read-only-guest-demo). It is switched on with `GUEST_DEMO_ENABLED=true` and is not yet enabled on the live demo above.
+**Guest access:** a read-only guest sign-in ("Explore as a guest", no password, every write refused by the server) is implemented and tested; see [docs/security.md](docs/security.md#read-only-guest-demo). It is switched on with `GUEST_DEMO_ENABLED=true` and is enabled on the live demo above: press "Explore as a guest (read-only)" on the sign-in page.
 
 Question answering over a workspace's own documents. **Every claim in an answer cites the exact passage it came from**, the system **says so when the documents do not contain the answer**, and retrieval and answer quality are measured on a versioned evaluation set, with every number stored next to its configuration and git commit.
 
@@ -22,6 +22,14 @@ Question answering over a workspace's own documents. **Every claim in an answer 
 | ![Abstention](docs/screenshots/03-abstention.png) | ![Evaluation](docs/screenshots/09-evaluation-run.png) |
 
 The screenshots are taken by the Playwright suite (`frontend/e2e/knowledge.spec.ts`) against the real API, worker and database, not edited by hand.
+
+## ▶ Animated video guide
+
+<a href="https://olapuwarmanikanth-dev.github.io/project-guide/?p=rag&lang=en"><img src="docs/guide/animated-guide.gif" width="720" alt="Animated guide to Enterprise RAG Knowledge Platform: how it works, a step-by-step tour, how to fit it to your requirements and how to get your own copy"></a>
+
+**Watch the full video in your language:** [English](https://olapuwarmanikanth-dev.github.io/project-guide/?p=rag&lang=en) · [తెలుగు](https://olapuwarmanikanth-dev.github.io/project-guide/?p=rag&lang=te) · [हिन्दी](https://olapuwarmanikanth-dev.github.io/project-guide/?p=rag&lang=hi) · [தமிழ்](https://olapuwarmanikanth-dev.github.io/project-guide/?p=rag&lang=ta) · [ಕನ್ನಡ](https://olapuwarmanikanth-dev.github.io/project-guide/?p=rag&lang=kn)
+
+The video covers what the project is, how it works, its features, how to try it, a step-by-step tour, how to fit it to your requirements, and how to get your own copy. You can switch the language at any time in the player. The preview above is in English and runs faster than the full video.
 
 ## What it does
 
