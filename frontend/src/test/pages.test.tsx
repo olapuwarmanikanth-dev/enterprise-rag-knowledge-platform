@@ -124,7 +124,7 @@ describe("login", () => {
     renderAt("/login", null, { "POST /api/v1/auth/login": { detail: "Invalid email or password" } }, {
       "POST /api/v1/auth/login": 401,
     });
-    await userEvent.type(screen.getByLabelText("Email"), "reader@demo.local");
+    await userEvent.type(await screen.findByLabelText("Email"), "reader@demo.local");
     await userEvent.type(screen.getByLabelText("Password"), "wrong");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Invalid email or password");
@@ -408,7 +408,8 @@ describe("guest demo", () => {
       "GET /api/v1/auth/me": guestMe,
       "GET /api/v1/conversations": { items: [], total: 0 },
     });
-    await userEvent.click(await screen.findByRole("button", { name: "Explore as a guest (read-only)" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Enter the demo" }));
+    expect(screen.queryByLabelText("Password")).toBeNull();
     expect(await screen.findByRole("note")).toHaveTextContent("Guest demo: read-only");
     expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/auth/guest"))).toBe(true);
   });

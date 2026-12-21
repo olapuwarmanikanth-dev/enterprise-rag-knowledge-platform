@@ -59,7 +59,7 @@ with 429, and that two different networks are limited separately.
 
 ## Read-only guest demo
 
-`GUEST_DEMO_ENABLED=true` adds "Explore as a guest (read-only)" to the sign-in page. It signs the
+`GUEST_DEMO_ENABLED=true` replaces the sign-in form with a demo picker ("Guest (read-only)", then "Enter the demo"; other roles are listed but locked, and `?password=1` still shows the password form). It signs the
 visitor in, without a password, as the existing `reader@demo.local` account. The server refuses it unless
 that account is a reader in every workspace and not a platform admin, and the token carries a `guest` claim. For a guest token the
 auth dependency refuses every method other than GET, HEAD and OPTIONS with 403. The one exception is `POST /api/v1/chat/query`: a guest question is answered and then rolled back, so no conversation, message, citation or usage row is stored and guests never see each other's questions (the response uses id 0). Guest questions are limited per client address,
